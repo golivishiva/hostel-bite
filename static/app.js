@@ -91,6 +91,13 @@ async function api(path, opts = {}) {
   let data = null;
   try { data = await res.json(); } catch {}
   if (!res.ok) {
+    if (res.status === 401 && path !== "/api/auth/login" && state.token) {
+      state.token = null;
+      state.user = null;
+      localStorage.removeItem("hb_token");
+      renderAuthUI();
+      openModal("authModal");
+    }
     throw new Error((data && data.detail) || `Request failed (${res.status})`);
   }
   return data;
