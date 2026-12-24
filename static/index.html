@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#ff5200" />
+  <title>HostelBite — College Hostel Snack Delivery</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button class="brand" id="brandHomeBtn" type="button">
+        <span class="brand-logo">🍿</span>
+        <span class="brand-text">
+          <strong>HostelBite</strong>
+          <small id="topStoreSubtitle">Hostel Express • 18 mins</small>
+        </span>
+      </button>
+
+      <nav class="nav-tabs" id="mainNav">
+        <button class="nav-tab active" data-view="menu">Menu</button>
+        <button class="nav-tab" data-view="orders" id="navOrdersBtn">My Orders</button>
+        <button class="nav-tab hidden" data-view="admin" id="navAdminBtn">Admin Panel <span class="badge-dot hidden" id="adminNewBadge">0</span></button>
+        <button class="nav-tab hidden" data-view="delivery" id="navDeliveryBtn">Deliveries</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button class="theme-btn" id="themeToggleBtn" type="button" title="Toggle Dark / Light Mode">🌙</button>
+        <button class="cart-trigger" id="cartOpenBtn" type="button">
+          <span>🛒</span>
+          <span class="cart-count" id="headerCartCount">0</span>
+          <span class="cart-total-label" id="headerCartTotal">₹0</span>
+        </button>
+        <button class="btn-auth" id="authBtn" type="button">Login</button>
+        <div class="user-pill hidden" id="userPill">
+          <span class="user-avatar" id="userAvatar">S</span>
+          <div class="user-meta">
+            <strong id="userNameLabel">User</strong>
+            <small id="userRoleLabel">Customer</small>
+          </div>
+          <button class="icon-btn" id="logoutBtn" title="Logout" type="button">⎋</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Store Status Banner -->
+  <div class="paused-banner hidden" id="pausedBanner">
+    <span>⏸️</span>
+    <span id="pausedBannerText">Store is currently paused.</span>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="container">
+    <!-- ==================== VIEW: MENU / STOREFRONT ==================== -->
+    <section id="view-menu" class="view active">
+      <div class="hero-card">
+        <div class="hero-content">
+          <div class="hero-badges">
+            <span class="status-pill open" id="heroOpenPill">● Open Now</span>
+            <span class="eta-pill" id="heroEtaPill">⚡ 18 min hostel delivery</span>
+          </div>
+          <h1 id="heroTitle">Craving snacks in your hostel?</h1>
+          <p id="heroTagline">DMart popcorn, hot samosas, Maggi, pizzas & chilled drinks — delivered straight to your room.</p>
+          <div class="hero-perks">
+            <span id="perkFreeDelivery">🎁 Free delivery above ₹149</span>
+            <span id="perkHours">🕒 9:00 AM – 2:00 AM</span>
+            <span>💳 UPI & COD</span>
+            <span>🔐 4-Digit OTP Safe Drop</span>
+          </div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="floating-snack s1">🍿</div>
+          <div class="floating-snack s2">🍕</div>
+          <div class="floating-snack s3">🥟</div>
+          <div class="floating-snack s4">🍜</div>
+        </div>
+      </div>
+
+      <!-- Search & Filter Bar -->
+      <div class="toolbar">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="searchInput" placeholder="Search popcorn, samosa, pizza, Maggi, cold coffee..." autocomplete="off" />
+          <button class="clear-btn hidden" id="searchClearBtn" type="button">✕</button>
+        </div>
+        <div class="filter-chips">
+          <button class="chip-toggle" id="vegToggle" type="button">
+            <span class="veg-dot"></span> Veg Only
+          </button>
+          <button class="chip-toggle" id="bestsellerToggle" type="button">
+            🔥 Bestsellers
+          </button>
+        </div>
+      </div>
+
+      <!-- Category Strip -->
+      <div class="category-strip" id="categoryStrip"></div>
+
+      <!-- Product Grid -->
+      <div class="section-head">
+        <h2 id="menuSectionTitle">All Snacks</h2>
+        <span class="muted" id="menuCountLabel">0 items</span>
+      </div>
+      <div class="product-grid" id="productGrid"></div>
+    </section>
+
+    <!-- ==================== VIEW: MY ORDERS ==================== -->
+    <section id="view-orders" class="view">
+      <div class="section-head">
+        <div>
+          <h2>My Orders</h2>
+          <p class="muted">Live status updates, payment proof, and your 4-digit delivery OTP.</p>
+        </div>
+        <button class="btn-outline" id="refreshOrdersBtn" type="button">↻ Refresh</button>
+      </div>
+      <div id="ordersList" class="orders-stack"></div>
+    </section>
+
+    <!-- ==================== VIEW: ADMIN PANEL ==================== -->
+    <section id="view-admin" class="view">
+      <div class="admin-header">
+        <div>
+          <h2>Owner Business Dashboard</h2>
+          <p class="muted">Live order queue, accept/reject with auto-refund, inventory & sales analytics.</p>
+        </div>
+        <div class="admin-quick-controls">
+          <label class="toggle-switch" title="Pause or Resume accepting orders">
+            <input type="checkbox" id="storeOpenToggle" checked />
+            <span class="slider"></span>
+            <span id="storeOpenToggleLabel">Store Open</span>
+          </label>
+          <button class="btn-outline" id="testChimeBtn" type="button">🔔 Test Alert</button>
+          <button class="btn-outline" id="adminRefreshBtn" type="button">↻ Refresh</button>
+        </div>
+      </div>
+
+      <div class="admin-subtabs">
+        <button class="subtab active" data-admintab="orders">Live Orders <span class="count-chip" id="chipNewCount">0</span></button>
+        <button class="subtab" data-admintab="overview">Analytics & Low Stock</button>
+        <button class="subtab" data-admintab="menu">Menu & Stock</button>
+        <button class="subtab" data-admintab="customers">Customers</button>
+        <button class="subtab" data-admintab="riders">Delivery Team</button>
+        <button class="subtab" data-admintab="settings">Store Settings</button>
+      </div>
+
+      <!-- Admin Tab: Orders -->
+      <div id="admintab-orders" class="admintab active">
+        <div class="kpi-row" id="adminQuickKpis"></div>
+        <div class="toolbar compact">
+          <div class="status-filters" id="adminStatusFilters">
+            <button class="filter-pill active" data-status="all">All</button>
+            <button class="filter-pill" data-status="new">New</button>
+            <button class="filter-pill" data-status="accepted">Accepted</button>
+            <button class="filter-pill" data-status="preparing">Preparing</button>
+            <button class="filter-pill" data-status="out_for_delivery">Out for Delivery</button>
+            <button class="filter-pill" data-status="delivered">Delivered</button>
+            <button class="filter-pill" data-status="rejected">Rejected</button>
+          </div>
+          <div class="search-box small">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="adminOrderSearch" placeholder="Code, student, room, phone..." />
+          </div>
+        </div>
+        <div id="adminOrdersList" class="orders-stack"></div>
+      </div>
+
+      <!-- Admin Tab: Analytics -->
+      <div id="admintab-overview" class="admintab">
+        <div class="kpi-row" id="analyticsKpiRow"></div>
+        <div class="two-col">
+          <div class="panel-card">
+            <h3>🏆 Top Selling Snacks</h3>
+            <div id="topItemsChart" class="bar-chart"></div>
+          </div>
+          <div class="panel-card">
+            <h3>⚠️ Low Stock Alerts (≤ 10)</h3>
+            <div id="lowStockList" class="list-stack"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Admin Tab: Menu -->
+      <div id="admintab-menu" class="admintab">
+        <div class="section-head">
+          <h3>Manage Snacks & Stock</h3>
+          <button class="btn-primary" id="openAddProductBtn" type="button">+ Add New Snack</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Snack</th>
+                <th>Category</th>
+                <th>Price / MRP</th>
+                <th>Stock</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adminProductsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Admin Tab: Customers -->
+      <div id="admintab-customers" class="admintab">
+        <div class="section-head">
+          <h3>Customer Directory & Order History</h3>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Mobile</th>
+                <th>Hostel / Room</th>
+                <th>Orders</th>
+                <th>Delivered</th>
+                <th>Total Spend</th>
+              </tr>
+            </thead>
+            <tbody id="adminCustomersTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Admin Tab: Riders -->
+      <div id="admintab-riders" class="admintab">
+        <div class="section-head">
+          <h3>Delivery Partners</h3>
+          <button class="btn-primary" id="openAddRiderBtn" type="button">+ Add Partner</button>
+        </div>
+        <div class="rider-grid" id="adminRidersList"></div>
+      </div>
+
+      <!-- Admin Tab: Settings -->
+      <div id="admintab-settings" class="admintab">
+        <form id="storeSettingsForm" class="panel-card form-grid">
+          <h3>Store & Delivery Rules</h3>
+          <label>Store Name<input type="text" name="store_name" required /></label>
+          <label>Open Hours<input type="text" name="open_hours" required /></label>
+          <label>Support Phone<input type="text" name="support_phone" required /></label>
+          <label>Avg Delivery Time (mins)<input type="number" name="avg_delivery_minutes" min="5" max="120" required /></label>
+          <label>Delivery Fee (₹)<input type="number" name="delivery_fee_rupees" min="0" step="1" required /></label>
+          <label>Free Delivery Above (₹)<input type="number" name="free_delivery_rupees" min="0" step="1" required /></label>
+          <label>Minimum Order Value (₹)<input type="number" name="min_order_rupees" min="0" step="1" required /></label>
+          <label>Pause Reason (if closed)<input type="text" name="paused_reason" placeholder="e.g. Heavy rain, back in 20 mins" /></label>
+          <div class="form-span">
+            <label>Tagline<input type="text" name="tagline" /></label>
+          </div>
+          <div class="form-span">
+            <button type="submit" class="btn-primary">Save Store Settings</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: DELIVERY PARTNER ==================== -->
+    <section id="view-delivery" class="view">
+      <div class="section-head">
+        <div>
+          <h2>Delivery Queue</h2>
+          <p class="muted">Call the student, collect COD if pending, and verify the 4-digit OTP at the door.</p>
+        </div>
+        <button class="btn-outline" id="refreshDeliveryBtn" type="button">↻ Refresh</button>
+      </div>
+      <div id="deliveryOrdersList" class="orders-stack"></div>
+    </section>
+  </main>
+
+  <!-- Mobile Sticky Cart Bar -->
+  <div class="floating-cart-bar hidden" id="floatingCartBar">
+    <div>
+      <strong id="floatingCartItems">0 items</strong>
+      <span id="floatingCartTotal">₹0</span>
+    </div>
+    <button class="btn-white" id="floatingCartOpenBtn" type="button">View Cart →</button>
+  </div>
+
+  <!-- Cart Slide Drawer -->
+  <div class="drawer-backdrop hidden" id="cartBackdrop"></div>
+  <aside class="cart-drawer hidden" id="cartDrawer">
+    <div class="drawer-head">
+      <h3>Your Cart</h3>
+      <button class="icon-btn" id="cartCloseBtn" type="button">✕</button>
+    </div>
+    <div class="free-delivery-bar" id="freeDeliveryProgress"></div>
+    <div class="cart-items" id="cartItemsList"></div>
+    <div class="cart-checkout-area" id="cartCheckoutArea">
+      <div class="address-box">
+        <h4>📍 Hostel Delivery Address</h4>
+        <div class="two-input">
+          <input type="text" id="checkoutBlock" placeholder="Hostel Block (e.g. Block B)" />
+          <input type="text" id="checkoutRoom" placeholder="Room No. (e.g. 304)" />
+        </div>
+        <input type="text" id="checkoutPhone" placeholder="Mobile number for call" />
+        <input type="text" id="checkoutNote" placeholder="Note (e.g. extra chutney, call at stairs)" />
+      </div>
+      <div class="payment-mode-box">
+        <h4>💳 Payment Method</h4>
+        <label class="radio-card selected" data-mode="online">
+          <input type="radio" name="payMode" value="online" checked />
+          <div>
+            <strong>UPI / PhonePe / GPay / Card</strong>
+            <small>Instant verification via Razorpay</small>
+          </div>
+          <span class="tag-green">FAST</span>
+        </label>
+        <label class="radio-card" data-mode="cod">
+          <input type="radio" name="payMode" value="cod" />
+          <div>
+            <strong>Cash on Delivery (COD)</strong>
+            <small>Pay cash or scan QR at your room door</small>
+          </div>
+        </label>
+      </div>
+      <div class="bill-summary" id="cartBillSummary"></div>
+      <button class="btn-primary full lg" id="placeOrderBtn" type="button">Proceed to Pay</button>
+    </div>
+  </aside>
+
+  <!-- Auth Modal -->
+  <div class="modal-backdrop hidden" id="authModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="authModalTitle">Welcome to HostelBite</h3>
+        <button class="icon-btn" data-close="authModal" type="button">✕</button>
+      </div>
+      <div class="auth-tabs">
+        <button class="auth-tab active" data-authtab="login" type="button">Login</button>
+        <button class="auth-tab" data-authtab="register" type="button">Create Account</button>
+      </div>
+
+      <form id="loginForm" class="auth-form">
+        <label>Mobile Number<input type="tel" name="phone" placeholder="10-digit mobile number" required /></label>
+        <label>Password<input type="password" name="password" placeholder="Enter password" required /></label>
+        <button type="submit" class="btn-primary full">Login Securely</button>
+      </form>
+
+      <form id="registerForm" class="auth-form hidden">
+        <label>Full Name<input type="text" name="name" placeholder="e.g. Sai Krishna" required /></label>
+        <label>Mobile Number<input type="tel" name="phone" placeholder="10-digit mobile number" required /></label>
+        <div class="two-input">
+          <label>Hostel Block<input type="text" name="hostel_block" placeholder="Boys Block B" required /></label>
+          <label>Room No.<input type="text" name="room_number" placeholder="304" required /></label>
+        </div>
+        <label>Password<input type="password" name="password" placeholder="Min 6 characters" minlength="6" required /></label>
+        <button type="submit" class="btn-primary full">Create Student Account</button>
+      </form>
+
+      <div class="demo-accounts">
+        <small class="muted">Quick 1-Click Test Accounts:</small>
+        <div class="demo-btns">
+          <button type="button" class="demo-chip" data-demo="7777777777:student123">🎓 Student</button>
+          <button type="button" class="demo-chip" data-demo="9999999999:admin123">👑 Owner Admin</button>
+          <button type="button" class="demo-chip" data-demo="8888888888:delivery123">🛵 Delivery Partner</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Payment Checkout Modal (Razorpay-style) -->
+  <div class="modal-backdrop hidden" id="paymentModal">
+    <div class="modal-card payment-modal">
+      <div class="pay-brand-bar">
+        <div>
+          <strong>HostelBite Secure Pay</strong>
+          <small id="payOrderCodeLabel">Order HB-1000</small>
+        </div>
+        <div class="pay-amount" id="payAmountLabel">₹0</div>
+      </div>
+      <div class="pay-body">
+        <p class="pay-note" id="payModeNote">Choose payment method to complete HMAC-verified payment:</p>
+        <div class="pay-methods">
+          <button class="pay-method-btn selected" data-method="upi" type="button">
+            <span>📱</span>
+            <div><strong>UPI (GPay / PhonePe / Paytm)</strong><small>Zero fee • Instant</small></div>
+          </button>
+          <button class="pay-method-btn" data-method="card" type="button">
+            <span>💳</span>
+            <div><strong>Debit / Credit Card</strong><small>Visa, MasterCard, RuPay</small></div>
+          </button>
+        </div>
+        <div class="pay-actions">
+          <button class="btn-primary full lg" id="confirmPayBtn" type="button">Pay Now & Verify</button>
+          <button class="btn-outline full" id="failPayBtn" type="button">Cancel / Simulate Failed Payment</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add/Edit Product Modal -->
+  <div class="modal-backdrop hidden" id="productModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="productModalTitle">Add New Snack</h3>
+        <button class="icon-btn" data-close="productModal" type="button">✕</button>
+      </div>
+      <form id="productForm" class="auth-form">
+        <input type="hidden" name="id" />
+        <label>Snack Name<input type="text" name="name" required placeholder="e.g. DMart Salted Popcorn" /></label>
+        <label>Category<select name="category_id" id="productCategorySelect" required></select></label>
+        <label>Description<input type="text" name="description" placeholder="Short appetizing description" /></label>
+        <div class="two-input">
+          <label>Emoji Icon<input type="text" name="emoji" value="🍿" maxlength="4" /></label>
+          <label>Stock Qty<input type="number" name="stock_qty" value="25" min="0" required /></label>
+        </div>
+        <div class="two-input">
+          <label>Selling Price (₹)<input type="number" name="price_rupees" min="1" step="1" required /></label>
+          <label>MRP (₹)<input type="number" name="mrp_rupees" min="1" step="1" required /></label>
+        </div>
+        <div class="check-row">
+          <label><input type="checkbox" name="is_veg" checked /> Veg</label>
+          <label><input type="checkbox" name="is_bestseller" /> Bestseller</label>
+          <label><input type="checkbox" name="is_available" checked /> Available</label>
+        </div>
+        <button type="submit" class="btn-primary full">Save Snack</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Delivery Partner Modal -->
+  <div class="modal-backdrop hidden" id="riderModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Add Delivery Partner</h3>
+        <button class="icon-btn" data-close="riderModal" type="button">✕</button>
+      </div>
+      <form id="riderForm" class="auth-form">
+        <label>Full Name<input type="text" name="name" required placeholder="e.g. Mahesh Babu" /></label>
+        <label>Mobile Number<input type="tel" name="phone" required placeholder="10-digit mobile number" /></label>
+        <label>Password<input type="password" name="password" required minlength="6" placeholder="Min 6 characters" /></label>
+        <button type="submit" class="btn-primary full">Add Delivery Partner</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- OTP Delivery Modal -->
+  <div class="modal-backdrop hidden" id="otpModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Verify Delivery OTP</h3>
+        <button class="icon-btn" data-close="otpModal" type="button">✕</button>
+      </div>
+      <form id="otpForm" class="auth-form">
+        <p class="muted" id="otpModalSub">Ask student for the 4-digit OTP shown in their app.</p>
+        <label>4-Digit OTP<input type="text" name="otp" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="e.g. 4821" required class="otp-input" /></label>
+        <label class="cod-check hidden" id="otpCodWrap">
+          <input type="checkbox" name="cod_collected" id="otpCodCheckbox" />
+          <span>I collected <strong id="otpCodAmount">₹0</strong> cash/UPI from the customer</span>
+        </label>
+        <button type="submit" class="btn-success full lg">✓ Confirm Delivered</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reject Reason Modal -->
+  <div class="modal-backdrop hidden" id="rejectModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Reject Order</h3>
+        <button class="icon-btn" data-close="rejectModal" type="button">✕</button>
+      </div>
+      <form id="rejectForm" class="auth-form">
+        <p class="muted">Stock will be restored automatically. Paid orders will be marked for auto-refund.</p>
+        <label>Reason for Rejection<input type="text" name="reason" required placeholder="e.g. Out of stock / Kitchen closing soon" value="Item temporarily unavailable" /></label>
+        <button type="submit" class="btn-danger full">Reject & Auto-Refund if Paid</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

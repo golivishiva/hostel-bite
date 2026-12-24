@@ -1,0 +1,10 @@
+{
+  "name": "HostelBite — Hostel Snack Delivery",
+  "short_name": "HostelBite",
+  "description": "Hot snacks, popcorn, pizzas & late-night munchies delivered to your college hostel room.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ff5200",
+  "icons": []
+}
