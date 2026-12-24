@@ -102,6 +102,21 @@ class DeliveryPartnerCreateRequest(BaseModel):
     password: str = Field(min_length=6, max_length=100)
 
 
+class DeliveryPartnerUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=100)
+    phone: str | None = Field(default=None, min_length=10, max_length=15)
+    password: str | None = Field(default=None, min_length=6, max_length=100)
+    is_active: bool | None = None
+
+
+class AdminCredentialsUpdateRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=100)
+    name: str | None = Field(default=None, min_length=2, max_length=100)
+    phone: str | None = Field(default=None, min_length=10, max_length=15)
+    email: str | None = Field(default=None, max_length=150)
+    new_password: str | None = Field(default=None, min_length=6, max_length=100)
+
+
 class StoreSettingsUpdateRequest(BaseModel):
     store_name: str | None = Field(default=None, min_length=2, max_length=80)
     tagline: str | None = Field(default=None, max_length=160)

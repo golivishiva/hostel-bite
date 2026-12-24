@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.models import (
     Category,
     Order,
@@ -22,10 +23,10 @@ def seed_database(db: Session) -> None:
 
     if db.query(User).count() == 0:
         admin = User(
-            name="Owner Admin",
-            phone="9999999999",
-            email="owner@hostelbite.in",
-            password_hash=hash_password("admin123"),
+            name=settings.admin_name,
+            phone=settings.admin_phone,
+            email=settings.admin_email,
+            password_hash=hash_password(settings.admin_password),
             role="admin",
             hostel_block="Main Counter",
             room_number="Shop 1",

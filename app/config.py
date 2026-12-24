@@ -8,7 +8,12 @@ class Settings:
     database_url: str = os.getenv("DATABASE_URL", "sqlite:///./hostelbite.db")
     jwt_secret: str = os.getenv("JWT_SECRET", "hostelbite-dev-secret-change-in-prod-2026")
     jwt_algorithm: str = "HS256"
-    jwt_expire_hours: int = 72
+    jwt_expire_hours: int = int(os.getenv("JWT_EXPIRE_HOURS", "720"))  # 30 days persistent login
+    # Optional owner admin defaults (used when initializing an empty database)
+    admin_name: str = os.getenv("ADMIN_NAME", "Owner Admin")
+    admin_phone: str = os.getenv("ADMIN_PHONE", "9999999999")
+    admin_password: str = os.getenv("ADMIN_PASSWORD", "admin123")
+    admin_email: str = os.getenv("ADMIN_EMAIL", "owner@hostelbite.in")
     # Set these env vars in production to connect live Razorpay checkout & webhooks.
     razorpay_key_id: str = os.getenv("RAZORPAY_KEY_ID", "")
     razorpay_key_secret: str = os.getenv("RAZORPAY_KEY_SECRET", "hostelbite-demo-rzp-secret")

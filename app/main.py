@@ -24,11 +24,13 @@ from app.models import (
     User,
 )
 from app.schemas import (
+    AdminCredentialsUpdateRequest,
     AdminOrderActionRequest,
     CategoryCreateRequest,
     CreateOrderRequest,
     DeliveryCompleteRequest,
     DeliveryPartnerCreateRequest,
+    DeliveryPartnerUpdateRequest,
     FailPaymentRequest,
     LoginRequest,
     ProductCreateRequest,
@@ -945,7 +947,26 @@ def admin_delete_product(
     prod = db.get(Product, product_id)
     if not prod:
         raise HTTPException(status_code=404, detail="Product not found.")
+    # Preserve historical order items while safely removing product from catalog
+    db.query(OrderItem).filter(OrderItem.product_id == product_id).update({"product_id": None})
     db.delete(prod)
+    db.commit()
+    return {"ok": True}
+
+
+@app.delete("/api/admin/categories/{category_id}")
+def admin_delete_category(
+    category_id: int,
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    cat = db.get(Category, category_id)
+    if not cat:
+        raise HTTPException(status_code=404, detail="Category not found.")
+    prod_count = db.query(func.count(Product.id)).filter(Product.category_id == category_id).scalar() or 0
+    if prod_count > 0:
+        raise HTTPException(status_code=400, detail=f"Move or delete the {prod_count} snack(s) in this category first.")
+    db.delete(cat)
     db.commit()
     return {"ok": True}
 
@@ -1020,6 +1041,74 @@ def admin_add_delivery_partner(
     db.commit()
     db.refresh(partner)
     return serialize_user(partner)
+
+
+@app.put("/api/admin/delivery-partners/{partner_id}")
+def admin_update_delivery_partner(
+    partner_id: int,
+    payload: DeliveryPartnerUpdateRequest,
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    partner = db.get(User, partner_id)
+    if not partner or partner.role != "delivery":
+        raise HTTPException(status_code=404, detail="Delivery partner not found.")
+    if payload.name is not None:
+        partner.name = payload.name.strip()
+    if payload.phone is not None:
+        new_phone = clean_phone(payload.phone)
+        conflict = db.query(User.id).filter(User.phone == new_phone, User.id != partner.id).first()
+        if conflict:
+            raise HTTPException(status_code=409, detail="This phone number is already used by another account.")
+        partner.phone = new_phone
+    if payload.password:
+        partner.password_hash = hash_password(payload.password)
+    if payload.is_active is not None:
+        partner.is_active = payload.is_active
+    db.commit()
+    db.refresh(partner)
+    return serialize_user(partner)
+
+
+@app.delete("/api/admin/delivery-partners/{partner_id}")
+def admin_delete_delivery_partner(
+    partner_id: int,
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    partner = db.get(User, partner_id)
+    if not partner or partner.role != "delivery":
+        raise HTTPException(status_code=404, detail="Delivery partner not found.")
+    # Unassign past & active orders safely before removing partner
+    db.query(Order).filter(Order.delivery_partner_id == partner_id).update({"delivery_partner_id": None})
+    db.delete(partner)
+    db.commit()
+    return {"ok": True}
+
+
+@app.put("/api/admin/account")
+def admin_update_account(
+    payload: AdminCredentialsUpdateRequest,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    if not verify_password(payload.current_password, admin.password_hash):
+        raise HTTPException(status_code=400, detail="Current password is incorrect.")
+    if payload.name is not None:
+        admin.name = payload.name.strip()
+    if payload.email is not None:
+        admin.email = payload.email.strip() or None
+    if payload.phone is not None:
+        new_phone = clean_phone(payload.phone)
+        conflict = db.query(User.id).filter(User.phone == new_phone, User.id != admin.id).first()
+        if conflict:
+            raise HTTPException(status_code=409, detail="This mobile number is already used by another account.")
+        admin.phone = new_phone
+    if payload.new_password:
+        admin.password_hash = hash_password(payload.new_password)
+    db.commit()
+    db.refresh(admin)
+    return {"access_token": create_access_token(admin), "user": serialize_user(admin)}
 
 
 @app.put("/api/admin/store/settings")

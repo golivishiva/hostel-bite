@@ -186,8 +186,11 @@
       <!-- Admin Tab: Menu -->
       <div id="admintab-menu" class="admintab">
         <div class="section-head">
-          <h3>Manage Snacks & Stock</h3>
-          <button class="btn-primary" id="openAddProductBtn" type="button">+ Add New Snack</button>
+          <h3>Manage Snacks, Categories & Stock</h3>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn-outline" id="openAddCategoryBtn" type="button">+ Add Category</button>
+            <button class="btn-primary" id="openAddProductBtn" type="button">+ Add New Snack</button>
+          </div>
         </div>
         <div class="table-wrap">
           <table class="data-table">
@@ -239,8 +242,21 @@
 
       <!-- Admin Tab: Settings -->
       <div id="admintab-settings" class="admintab">
+        <form id="adminAccountForm" class="panel-card form-grid" style="margin-bottom:16px;">
+          <h3 class="form-span">🔐 Owner Admin Login & Security</h3>
+          <p class="muted form-span" style="margin:-8px 0 2px;">Update your permanent owner phone number, name, or password. Changes save directly to the database and work from any device.</p>
+          <label>Owner Name<input type="text" name="name" required /></label>
+          <label>Owner Mobile Number<input type="tel" name="phone" required placeholder="10-digit mobile number" /></label>
+          <label>Owner Email<input type="email" name="email" placeholder="owner@hostelbite.in" /></label>
+          <label>New Password (optional)<input type="password" name="new_password" minlength="6" placeholder="Leave blank to keep current" /></label>
+          <label class="form-span">Current Password (required to save)<input type="password" name="current_password" required placeholder="Enter current admin password" /></label>
+          <div class="form-span">
+            <button type="submit" class="btn-primary">Save Owner Account</button>
+          </div>
+        </form>
+
         <form id="storeSettingsForm" class="panel-card form-grid">
-          <h3>Store & Delivery Rules</h3>
+          <h3 class="form-span">Store & Delivery Rules</h3>
           <label>Store Name<input type="text" name="store_name" required /></label>
           <label>Open Hours<input type="text" name="open_hours" required /></label>
           <label>Support Phone<input type="text" name="support_phone" required /></label>
@@ -286,7 +302,10 @@
   <aside class="cart-drawer hidden" id="cartDrawer">
     <div class="drawer-head">
       <h3>Your Cart</h3>
-      <button class="icon-btn" id="cartCloseBtn" type="button">✕</button>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button class="btn-outline" id="clearCartBtn" type="button" style="padding:5px 10px;font-size:0.76rem;">Clear</button>
+        <button class="icon-btn" id="cartCloseBtn" type="button">✕</button>
+      </div>
     </div>
     <div class="free-delivery-bar" id="freeDeliveryProgress"></div>
     <div class="cart-items" id="cartItemsList"></div>
@@ -352,14 +371,9 @@
         <button type="submit" class="btn-primary full">Create Student Account</button>
       </form>
 
-      <div class="demo-accounts">
-        <small class="muted">Quick 1-Click Test Accounts:</small>
-        <div class="demo-btns">
-          <button type="button" class="demo-chip" data-demo="7777777777:student123">🎓 Student</button>
-          <button type="button" class="demo-chip" data-demo="9999999999:admin123">👑 Owner Admin</button>
-          <button type="button" class="demo-chip" data-demo="8888888888:delivery123">🛵 Delivery Partner</button>
-        </div>
-      </div>
+      <p class="muted" style="margin:14px 0 0;font-size:0.8rem;text-align:center;">
+        🔒 Secure login for Students, Owner & Delivery Team.
+      </p>
     </div>
   </div>
 
@@ -423,18 +437,36 @@
     </div>
   </div>
 
-  <!-- Add Delivery Partner Modal -->
+  <!-- Add/Edit Delivery Partner Modal -->
   <div class="modal-backdrop hidden" id="riderModal">
     <div class="modal-card">
       <div class="modal-head">
-        <h3>Add Delivery Partner</h3>
+        <h3 id="riderModalTitle">Add Delivery Partner</h3>
         <button class="icon-btn" data-close="riderModal" type="button">✕</button>
       </div>
       <form id="riderForm" class="auth-form">
+        <input type="hidden" name="id" />
         <label>Full Name<input type="text" name="name" required placeholder="e.g. Mahesh Babu" /></label>
         <label>Mobile Number<input type="tel" name="phone" required placeholder="10-digit mobile number" /></label>
-        <label>Password<input type="password" name="password" required minlength="6" placeholder="Min 6 characters" /></label>
-        <button type="submit" class="btn-primary full">Add Delivery Partner</button>
+        <label id="riderPasswordLabel">Password<input type="password" name="password" minlength="6" placeholder="Min 6 characters" /></label>
+        <label class="check-row" style="justify-content:flex-start;"><input type="checkbox" name="is_active" checked /> Active (can receive orders)</label>
+        <button type="submit" class="btn-primary full" id="riderSubmitBtn">Save Delivery Partner</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Category Modal -->
+  <div class="modal-backdrop hidden" id="categoryModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Add New Category</h3>
+        <button class="icon-btn" data-close="categoryModal" type="button">✕</button>
+      </div>
+      <form id="categoryForm" class="auth-form">
+        <label>Category Name<input type="text" name="name" required placeholder="e.g. Ice Creams" /></label>
+        <label>Emoji Icon<input type="text" name="icon" value="🍦" maxlength="4" /></label>
+        <label>Sort Order<input type="number" name="sort_order" value="7" min="0" /></label>
+        <button type="submit" class="btn-primary full">Create Category</button>
       </form>
     </div>
   </div>

@@ -402,16 +402,27 @@ function updateCartUI() {
           <div class="cart-row-title">${esc(product.emoji)} ${esc(product.name)}</div>
           <div class="cart-row-price">${rupees(product.price_paise)} each • Line: ${rupees(lineTotal)}</div>
         </div>
-        <div class="qty-stepper">
-          <button class="c-dec" data-pid="${product.id}" type="button">−</button>
-          <span>${qty}</span>
-          <button class="c-inc" data-pid="${product.id}" type="button">+</button>
+        <div class="cart-row-actions">
+          <div class="qty-stepper">
+            <button class="c-dec" data-pid="${product.id}" type="button">−</button>
+            <span>${qty}</span>
+            <button class="c-inc" data-pid="${product.id}" type="button">+</button>
+          </div>
+          <button class="btn-icon-danger c-rem" data-pid="${product.id}" type="button" title="Remove item">🗑️</button>
         </div>
       </div>`
     )
     .join("");
   list.querySelectorAll(".c-inc").forEach((b) => b.addEventListener("click", () => changeCart(Number(b.dataset.pid), 1)));
   list.querySelectorAll(".c-dec").forEach((b) => b.addEventListener("click", () => changeCart(Number(b.dataset.pid), -1)));
+  list.querySelectorAll(".c-rem").forEach((b) =>
+    b.addEventListener("click", () => {
+      delete state.cart[Number(b.dataset.pid)];
+      saveCart();
+      loadProducts();
+      showToast("Item removed from cart");
+    })
+  );
 
   document.getElementById("cartBillSummary").innerHTML = `
     <div class="bill-line"><span>Item Subtotal</span><span>${rupees(subtotal)}</span></div>
@@ -644,7 +655,7 @@ function loadAdminTab(tab) {
   else if (tab === "menu") loadAdminProducts();
   else if (tab === "customers") loadAdminCustomers();
   else if (tab === "riders") loadAdminRiders(false);
-  else if (tab === "settings") fillStoreSettingsForm();
+  else if (tab === "settings") { fillStoreSettingsForm(); fillAdminAccountForm(); }
 }
 
 async function loadAdminDashboard(kpisOnly = false) {
@@ -695,6 +706,7 @@ async function loadAdminOrders(silent = false) {
     }
 
     const riderOptions = state.riders
+      .filter((r) => r.is_active !== false)
       .map((r) => `<option value="${r.id}">${esc(r.name)} (${esc(r.phone)})</option>`)
       .join("");
 
@@ -789,16 +801,31 @@ async function loadAdminProducts() {
       <td><strong>${esc(p.emoji)} ${esc(p.name)}</strong><br><small class="muted">${p.is_veg ? "Veg" : "Non-Veg"} • ${p.prep_minutes} min</small></td>
       <td>${esc(p.category_name)}</td>
       <td><strong>${rupees(p.price_paise)}</strong> <s class="muted">${rupees(p.mrp_paise)}</s></td>
-      <td><strong class="${p.stock_qty <= 5 ? "stock-low" : ""}">${p.stock_qty}</strong></td>
+      <td>
+        <strong class="${p.stock_qty <= 5 ? "stock-low" : ""}">${p.stock_qty}</strong>
+        <button class="btn-outline" data-restock="${p.id}" data-qty="${p.stock_qty}" style="padding:3px 7px;font-size:0.72rem;margin-left:4px;">+10</button>
+      </td>
       <td><span class="badge ${p.is_available && p.stock_qty > 0 ? "paid" : "rejected"}">${p.is_available && p.stock_qty > 0 ? "Available" : "Hidden/Out"}</span></td>
       <td>
-        <button class="btn-outline" data-edit='${esc(JSON.stringify(p))}'>Edit</button>
-        <button class="btn-outline" data-toggle-avail="${p.id}" data-curr="${p.is_available}">${p.is_available ? "Pause" : "Show"}</button>
+        <div class="table-actions">
+          <button class="btn-outline" data-edit='${esc(JSON.stringify(p))}' style="padding:6px 10px;font-size:0.78rem;">Edit</button>
+          <button class="btn-outline" data-toggle-avail="${p.id}" data-curr="${p.is_available}" style="padding:6px 10px;font-size:0.78rem;">${p.is_available ? "Pause" : "Show"}</button>
+          <button class="btn-icon-danger" data-del-prod="${p.id}" data-name="${esc(p.name)}" title="Delete snack">🗑️</button>
+        </div>
       </td>
     </tr>`
     )
     .join("");
 
+  tbody.querySelectorAll("[data-restock]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const next = Number(b.dataset.qty) + 10;
+      await api(`/api/admin/products/${b.dataset.restock}`, { method: "PUT", body: { stock_qty: next, is_available: true } });
+      showToast(`Stock updated to ${next}!`, "success");
+      loadAdminProducts();
+      loadProducts();
+    })
+  );
   tbody.querySelectorAll("[data-edit]").forEach((b) =>
     b.addEventListener("click", () => {
       const p = JSON.parse(b.dataset.edit);
@@ -824,6 +851,20 @@ async function loadAdminProducts() {
       await api(`/api/admin/products/${b.dataset.toggleAvail}`, { method: "PUT", body: { is_available: !curr } });
       showToast("Product availability updated", "success");
       loadAdminProducts();
+      loadProducts();
+    })
+  );
+  tbody.querySelectorAll("[data-del-prod]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      if (!confirm(`Delete "${b.dataset.name}" from menu? Past orders remain safe.`)) return;
+      try {
+        await api(`/api/admin/products/${b.dataset.delProd}`, { method: "DELETE" });
+        delete state.cart[Number(b.dataset.delProd)];
+        saveCart();
+        showToast("Snack deleted from menu.", "success");
+        loadAdminProducts();
+        loadProducts();
+      } catch (err) { showToast(err.message, "error"); }
     })
   );
 }
@@ -848,19 +889,78 @@ async function loadAdminCustomers() {
 async function loadAdminRiders(cacheOnly = false) {
   state.riders = await api("/api/admin/delivery-partners");
   if (cacheOnly) return;
-  document.getElementById("adminRidersList").innerHTML = state.riders
+  const wrap = document.getElementById("adminRidersList");
+  if (!state.riders.length) {
+    wrap.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><div class="big-emoji">🛵</div><h3>No delivery partners yet</h3><p class="muted">Click "+ Add Partner" to add your team members with their own phone numbers.</p></div>`;
+    return;
+  }
+  wrap.innerHTML = state.riders
     .map(
       (r) => `
-    <div class="rider-card">
-      <strong>🛵 ${esc(r.name)}</strong>
-      <div class="muted" style="margin:4px 0 10px;">${esc(r.phone)}</div>
-      <div style="display:flex;gap:12px;font-size:0.86rem;">
+    <div class="rider-card ${r.is_active ? "" : "inactive"}">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+        <strong>🛵 ${esc(r.name)}</strong>
+        <span class="badge ${r.is_active ? "paid" : "rejected"}">${r.is_active ? "Active" : "Disabled"}</span>
+      </div>
+      <div class="muted" style="margin:4px 0 10px;">📞 ${esc(r.phone)}</div>
+      <div style="display:flex;gap:14px;font-size:0.86rem;">
         <span>Active: <strong>${r.active_deliveries}</strong></span>
         <span>Delivered: <strong>${r.completed_deliveries}</strong></span>
+      </div>
+      <div class="rider-actions">
+        <button class="btn-outline" data-edit-rider='${esc(JSON.stringify(r))}' style="padding:6px 10px;font-size:0.78rem;">Edit / Password</button>
+        <button class="btn-outline" data-toggle-rider="${r.id}" data-active="${r.is_active}" style="padding:6px 10px;font-size:0.78rem;">${r.is_active ? "Disable" : "Enable"}</button>
+        <button class="btn-icon-danger" data-del-rider="${r.id}" data-name="${esc(r.name)}" title="Delete partner">🗑️</button>
       </div>
     </div>`
     )
     .join("");
+
+  wrap.querySelectorAll("[data-edit-rider]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const r = JSON.parse(b.dataset.editRider);
+      const f = document.getElementById("riderForm");
+      document.getElementById("riderModalTitle").textContent = "Edit Delivery Partner";
+      document.getElementById("riderPasswordLabel").childNodes[0].textContent = "New Password (optional)";
+      f.id.value = r.id;
+      f.name.value = r.name;
+      f.phone.value = r.phone;
+      f.password.value = "";
+      f.password.required = false;
+      f.is_active.checked = r.is_active !== false;
+      openModal("riderModal");
+    })
+  );
+  wrap.querySelectorAll("[data-toggle-rider]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const active = b.dataset.active === "true";
+      try {
+        await api(`/api/admin/delivery-partners/${b.dataset.toggleRider}`, { method: "PUT", body: { is_active: !active } });
+        showToast(active ? "Partner disabled" : "Partner enabled", "success");
+        loadAdminRiders(false);
+      } catch (err) { showToast(err.message, "error"); }
+    })
+  );
+  wrap.querySelectorAll("[data-del-rider]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      if (!confirm(`Delete delivery partner "${b.dataset.name}"? Their past orders remain safe.`)) return;
+      try {
+        await api(`/api/admin/delivery-partners/${b.dataset.delRider}`, { method: "DELETE" });
+        showToast("Delivery partner deleted.", "success");
+        loadAdminRiders(false);
+      } catch (err) { showToast(err.message, "error"); }
+    })
+  );
+}
+
+function fillAdminAccountForm() {
+  const f = document.getElementById("adminAccountForm");
+  if (!f || !state.user) return;
+  f.name.value = state.user.name || "";
+  f.phone.value = state.user.phone || "";
+  f.email.value = state.user.email || "";
+  f.new_password.value = "";
+  f.current_password.value = "";
 }
 
 function fillStoreSettingsForm() {
@@ -958,6 +1058,12 @@ function bindEvents() {
   document.getElementById("floatingCartOpenBtn").addEventListener("click", () => toggleCart(true));
   document.getElementById("cartCloseBtn").addEventListener("click", () => toggleCart(false));
   document.getElementById("cartBackdrop").addEventListener("click", () => toggleCart(false));
+  document.getElementById("clearCartBtn").addEventListener("click", () => {
+    state.cart = {};
+    saveCart();
+    loadProducts();
+    showToast("Cart cleared");
+  });
 
   document.getElementById("authBtn").addEventListener("click", () => openModal("authModal"));
   document.getElementById("logoutBtn").addEventListener("click", () => {
@@ -1071,17 +1177,6 @@ function bindEvents() {
     } catch (err) { showToast(err.message, "error"); }
   });
 
-  document.querySelectorAll(".demo-chip").forEach((b) =>
-    b.addEventListener("click", () => {
-      const [phone, password] = b.dataset.demo.split(":");
-      const f = document.getElementById("loginForm");
-      f.phone.value = phone;
-      f.password.value = password;
-      document.querySelector('.auth-tab[data-authtab="login"]').click();
-      f.requestSubmit();
-    })
-  );
-
   // Refresh buttons
   document.getElementById("refreshOrdersBtn").addEventListener("click", () => loadMyOrders());
   document.getElementById("refreshDeliveryBtn").addEventListener("click", () => loadDeliveryOrders());
@@ -1155,20 +1250,78 @@ function bindEvents() {
     } catch (err) { showToast(err.message, "error"); }
   });
 
-  // Add rider
-  document.getElementById("openAddRiderBtn").addEventListener("click", () => openModal("riderModal"));
+  // Category modal
+  document.getElementById("openAddCategoryBtn").addEventListener("click", () => {
+    document.getElementById("categoryForm").reset();
+    openModal("categoryModal");
+  });
+  document.getElementById("categoryForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      await api("/api/admin/categories", {
+        method: "POST",
+        body: { name: f.name.value, icon: f.icon.value || "🍿", sort_order: Number(f.sort_order.value || 0) },
+      });
+      closeModal("categoryModal");
+      showToast("Category added!", "success");
+      await loadCategories();
+      loadAdminProducts();
+    } catch (err) { showToast(err.message, "error"); }
+  });
+
+  // Add / Edit rider
+  document.getElementById("openAddRiderBtn").addEventListener("click", () => {
+    const f = document.getElementById("riderForm");
+    f.reset();
+    f.id.value = "";
+    f.password.required = true;
+    f.is_active.checked = true;
+    document.getElementById("riderModalTitle").textContent = "Add Delivery Partner";
+    document.getElementById("riderPasswordLabel").childNodes[0].textContent = "Password";
+    openModal("riderModal");
+  });
   document.getElementById("riderForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target;
     try {
-      await api("/api/admin/delivery-partners", {
-        method: "POST",
-        body: { name: f.name.value, phone: f.phone.value, password: f.password.value },
-      });
+      if (f.id.value) {
+        const body = { name: f.name.value, phone: f.phone.value, is_active: f.is_active.checked };
+        if (f.password.value.trim()) body.password = f.password.value.trim();
+        await api(`/api/admin/delivery-partners/${f.id.value}`, { method: "PUT", body });
+        showToast("Delivery partner updated!", "success");
+      } else {
+        await api("/api/admin/delivery-partners", {
+          method: "POST",
+          body: { name: f.name.value, phone: f.phone.value, password: f.password.value },
+        });
+        showToast("Delivery partner added!", "success");
+      }
       closeModal("riderModal");
       f.reset();
-      showToast("Delivery partner added!", "success");
       loadAdminRiders(false);
+    } catch (err) { showToast(err.message, "error"); }
+  });
+
+  // Owner admin credentials form
+  document.getElementById("adminAccountForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const body = {
+      current_password: f.current_password.value,
+      name: f.name.value,
+      phone: f.phone.value,
+      email: f.email.value,
+    };
+    if (f.new_password.value.trim()) body.new_password = f.new_password.value.trim();
+    try {
+      const res = await api("/api/admin/account", { method: "PUT", body });
+      state.token = res.access_token;
+      state.user = res.user;
+      localStorage.setItem("hb_token", state.token);
+      renderAuthUI();
+      fillAdminAccountForm();
+      showToast("Owner account saved! Use your new phone/password on any device.", "success");
     } catch (err) { showToast(err.message, "error"); }
   });
 

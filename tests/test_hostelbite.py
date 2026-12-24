@@ -208,3 +208,107 @@ def test_cod_reject_restores_stock_and_webhook_and_pause(client: TestClient):
     )
     assert blocked.status_code == 503
     client.put("/api/admin/store/settings", json={"is_open": True}, headers=admin_hdr)
+
+
+def test_no_demo_buttons_and_admin_full_crud(client: TestClient):
+    # Ensure no 1-click demo login buttons or hardcoded credentials leak in HTML
+    html = client.get("/").text
+    assert "demo-chip" not in html
+    assert "admin123" not in html
+    assert "delivery123" not in html
+
+    admin_hdr = _login(client, "9999999999", "admin123")
+
+    # Delivery partner CRUD: Create -> Edit -> Disable -> Enable -> Delete
+    new_rider = client.post(
+        "/api/admin/delivery-partners",
+        json={"name": "Kiran Rider", "phone": "6666666666", "password": "riderpass1"},
+        headers=admin_hdr,
+    )
+    assert new_rider.status_code == 201, new_rider.text
+    rid = new_rider.json()["id"]
+
+    upd_rider = client.put(
+        f"/api/admin/delivery-partners/{rid}",
+        json={"name": "Kiran Express", "phone": "6666666665", "password": "newriderpass", "is_active": False},
+        headers=admin_hdr,
+    )
+    assert upd_rider.status_code == 200
+    assert upd_rider.json()["name"] == "Kiran Express"
+    assert upd_rider.json()["phone"] == "6666666665"
+    assert upd_rider.json()["is_active"] is False
+
+    # Disabled partner cannot login
+    assert client.post("/api/auth/login", json={"phone": "6666666665", "password": "newriderpass"}).status_code == 403
+
+    # Re-enable and login with new phone + password
+    assert client.put(f"/api/admin/delivery-partners/{rid}", json={"is_active": True}, headers=admin_hdr).status_code == 200
+    assert client.post("/api/auth/login", json={"phone": "6666666665", "password": "newriderpass"}).status_code == 200
+
+    # Delete partner safely
+    assert client.delete(f"/api/admin/delivery-partners/{rid}", headers=admin_hdr).status_code == 200
+    assert client.post("/api/auth/login", json={"phone": "6666666665", "password": "newriderpass"}).status_code == 401
+
+    # Menu category & product CRUD (including deleting a previously ordered product)
+    cat = client.post("/api/admin/categories", json={"name": "Ice Creams", "icon": "🍦", "sort_order": 9}, headers=admin_hdr)
+    assert cat.status_code == 201
+    cid = cat.json()["id"]
+
+    prod = client.post(
+        "/api/admin/products",
+        json={
+            "category_id": cid,
+            "name": "Choco Cone",
+            "description": "Crunchy waffle cone",
+            "emoji": "🍦",
+            "price_paise": 5000,
+            "mrp_paise": 6000,
+            "stock_qty": 15,
+            "is_veg": True,
+        },
+        headers=admin_hdr,
+    )
+    assert prod.status_code == 201
+    pid = prod.json()["id"]
+
+    # Student orders the new snack
+    student_hdr = _login(client, "7777777777", "student123")
+    ord_res = client.post(
+        "/api/orders",
+        json={"items": [{"product_id": pid, "quantity": 1}], "hostel_block": "A", "room_number": "101", "payment_mode": "cod"},
+        headers=student_hdr,
+    )
+    assert ord_res.status_code == 201
+
+    # Admin updates & then safely deletes product even though it exists in an order!
+    assert client.put(f"/api/admin/products/{pid}", json={"price_paise": 5500, "stock_qty": 20}, headers=admin_hdr).status_code == 200
+    assert client.delete(f"/api/admin/products/{pid}", headers=admin_hdr).status_code == 200
+    # Empty category can now be deleted
+    assert client.delete(f"/api/admin/categories/{cid}", headers=admin_hdr).status_code == 200
+
+    # Owner Admin credentials update (wrong current password rejected)
+    bad = client.put(
+        "/api/admin/account",
+        json={"current_password": "wrong", "name": "Shiva Owner"},
+        headers=admin_hdr,
+    )
+    assert bad.status_code == 400
+
+    ok = client.put(
+        "/api/admin/account",
+        json={
+            "current_password": "admin123",
+            "name": "Shiva Owner",
+            "phone": "9876543210",
+            "new_password": "OwnerStrongPassword99",
+        },
+        headers=admin_hdr,
+    )
+    assert ok.status_code == 200
+    # Old password fails, new phone + password works from any device!
+    assert client.post("/api/auth/login", json={"phone": "9999999999", "password": "admin123"}).status_code == 401
+    fresh = client.post("/api/auth/login", json={"phone": "9876543210", "password": "OwnerStrongPassword99"})
+    assert fresh.status_code == 200
+    assert fresh.json()["user"]["role"] == "admin"
+    assert fresh.json()["user"]["name"] == "Shiva Owner"
+
