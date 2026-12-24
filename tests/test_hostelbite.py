@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 _tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 _tmp.close()
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp.name}"
+os.environ["DEFAULT_UPI_ID"] = ""
 
 from app.config import settings
 from app.main import app

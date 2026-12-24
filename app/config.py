@@ -14,6 +14,9 @@ class Settings:
     admin_phone: str = os.getenv("ADMIN_PHONE", "9999999999")
     admin_password: str = os.getenv("ADMIN_PASSWORD", "admin123")
     admin_email: str = os.getenv("ADMIN_EMAIL", "owner@hostelbite.in")
+    # Default owner UPI ID for dynamic QR checkout (editable anytime in Admin Store Settings)
+    default_upi_id: str = os.getenv("DEFAULT_UPI_ID", "8885452700@ybl")
+    default_upi_payee_name: str = os.getenv("DEFAULT_UPI_PAYEE_NAME", "HostelBite")
     # Set these env vars in production to connect live Razorpay checkout & webhooks.
     razorpay_key_id: str = os.getenv("RAZORPAY_KEY_ID", "")
     razorpay_key_secret: str = os.getenv("RAZORPAY_KEY_SECRET", "hostelbite-demo-rzp-secret")

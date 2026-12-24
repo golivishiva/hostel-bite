@@ -11,8 +11,19 @@ from app.security import hash_password
 
 
 def seed_database(db: Session) -> None:
-    if not db.get(StoreSettings, 1):
-        db.add(StoreSettings(id=1))
+    st = db.get(StoreSettings, 1)
+    if not st:
+        st = StoreSettings(
+            id=1,
+            upi_id=settings.default_upi_id or None,
+            upi_payee_name=settings.default_upi_payee_name or "HostelBite",
+        )
+        db.add(st)
+        db.commit()
+    elif not (st.upi_id and st.upi_id.strip()) and settings.default_upi_id:
+        st.upi_id = settings.default_upi_id
+        if not st.upi_payee_name:
+            st.upi_payee_name = settings.default_upi_payee_name or "HostelBite"
         db.commit()
 
     if db.query(User).filter(User.role == "admin").count() == 0:
