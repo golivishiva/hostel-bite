@@ -1,19 +1,13 @@
-from datetime import datetime, timedelta, timezone
-
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import (
     Category,
-    Order,
-    OrderItem,
-    OrderStatusLog,
-    Payment,
     Product,
     StoreSettings,
     User,
 )
-from app.security import generate_razorpay_signature, hash_password
+from app.security import hash_password
 
 
 def seed_database(db: Session) -> None:
@@ -21,7 +15,7 @@ def seed_database(db: Session) -> None:
         db.add(StoreSettings(id=1))
         db.commit()
 
-    if db.query(User).count() == 0:
+    if db.query(User).filter(User.role == "admin").count() == 0:
         admin = User(
             name=settings.admin_name,
             phone=settings.admin_phone,
@@ -31,43 +25,7 @@ def seed_database(db: Session) -> None:
             hostel_block="Main Counter",
             room_number="Shop 1",
         )
-        rider1 = User(
-            name="Ravi Kumar",
-            phone="8888888888",
-            email="ravi@hostelbite.in",
-            password_hash=hash_password("delivery123"),
-            role="delivery",
-            hostel_block="Boys Hostel",
-            room_number="Ground",
-        )
-        rider2 = User(
-            name="Arjun Reddy",
-            phone="8888888887",
-            email="arjun@hostelbite.in",
-            password_hash=hash_password("delivery123"),
-            role="delivery",
-            hostel_block="Girls & PG Block",
-            room_number="Gate 2",
-        )
-        student1 = User(
-            name="Sai Krishna",
-            phone="7777777777",
-            email="sai@college.edu",
-            password_hash=hash_password("student123"),
-            role="customer",
-            hostel_block="Boys Hostel - B",
-            room_number="304",
-        )
-        student2 = User(
-            name="Ananya Rao",
-            phone="7777777776",
-            email="ananya@college.edu",
-            password_hash=hash_password("student123"),
-            role="customer",
-            hostel_block="Girls Hostel - A",
-            room_number="212",
-        )
-        db.add_all([admin, rider1, rider2, student1, student2])
+        db.add(admin)
         db.commit()
 
     if db.query(Category).count() == 0:
@@ -140,177 +98,4 @@ def seed_database(db: Session) -> None:
                 )
             )
         db.commit()
-
-    if db.query(Order).count() == 0:
-        student1 = db.query(User).filter_by(phone="7777777777").first()
-        student2 = db.query(User).filter_by(phone="7777777776").first()
-        rider1 = db.query(User).filter_by(phone="8888888888").first()
-        admin = db.query(User).filter_by(phone="9999999999").first()
-        all_products = {p.name: p for p in db.query(Product).all()}
-        now = datetime.now(timezone.utc)
-
-        samples = [
-            {
-                "code": "HB-1001",
-                "user": student1,
-                "rider": rider1,
-                "status": "delivered",
-                "payment_mode": "online",
-                "payment_status": "paid",
-                "cod_collected": False,
-                "otp": "4821",
-                "mins_ago": 140,
-                "items": [("DMart Cheese Burst Popcorn", 2), ("Tandoori Paneer Tikka Pizza", 1)],
-                "note": "Call when reaching 3rd floor stairs",
-            },
-            {
-                "code": "HB-1002",
-                "user": student2,
-                "rider": rider1,
-                "status": "out_for_delivery",
-                "payment_mode": "cod",
-                "payment_status": "pending",
-                "cod_collected": False,
-                "otp": "7394",
-                "mins_ago": 24,
-                "items": [("Loaded Cheese Butter Maggi", 2), ("Thick Cold Coffee Shake", 1)],
-                "note": "Keep extra oregano packets",
-            },
-            {
-                "code": "HB-1003",
-                "user": student1,
-                "rider": None,
-                "status": "preparing",
-                "payment_mode": "online",
-                "payment_status": "paid",
-                "cod_collected": False,
-                "otp": "5160",
-                "mins_ago": 12,
-                "items": [("Crispy Aloo Samosa (2 pcs)", 2), ("Mirchi Bajji Plate (4 pcs)", 1), ("Chilled Sprite (750ml)", 1)],
-                "note": "Extra mint chutney please",
-            },
-            {
-                "code": "HB-1004",
-                "user": student2,
-                "rider": None,
-                "status": "new",
-                "payment_mode": "online",
-                "payment_status": "paid",
-                "cod_collected": False,
-                "otp": "8245",
-                "mins_ago": 3,
-                "items": [("Study Night Saver Combo", 1), ("DMart Classic Butter Popcorn", 1)],
-                "note": "Exam preparation order — urgent!",
-            },
-        ]
-
-        for s in samples:
-            subtotal = 0
-            order_items = []
-            for pname, qty in s["items"]:
-                prod = all_products[pname]
-                line_total = prod.price_paise * qty
-                subtotal += line_total
-                order_items.append(
-                    OrderItem(
-                        product_id=prod.id,
-                        product_name_snapshot=prod.name,
-                        product_emoji_snapshot=prod.emoji,
-                        unit_price_paise=prod.price_paise,
-                        quantity=qty,
-                        line_total_paise=line_total,
-                    )
-                )
-            fee = 0 if subtotal >= 14900 else 1500
-            total = subtotal + fee
-            ts = now - timedelta(minutes=s["mins_ago"])
-            order = Order(
-                order_code=s["code"],
-                customer_id=s["user"].id,
-                delivery_partner_id=s["rider"].id if s["rider"] else None,
-                customer_name=s["user"].name,
-                customer_phone=s["user"].phone,
-                hostel_block=s["user"].hostel_block or "Block A",
-                room_number=s["user"].room_number or "101",
-                customer_note=s["note"],
-                subtotal_paise=subtotal,
-                delivery_fee_paise=fee,
-                discount_paise=0,
-                total_paise=total,
-                payment_mode=s["payment_mode"],
-                payment_status=s["payment_status"],
-                status=s["status"],
-                delivery_otp=s["otp"],
-                cod_collected=s["cod_collected"],
-                created_at=ts,
-                updated_at=ts,
-                items=order_items,
-            )
-            db.add(order)
-            db.flush()
-
-            gw_oid = f"order_{s['code'].lower()}"
-            gw_pid = f"pay_{s['code'].lower()}" if s["payment_status"] == "paid" else None
-            sig = generate_razorpay_signature(gw_oid, gw_pid) if gw_pid else None
-            db.add(
-                Payment(
-                    order_id=order.id,
-                    gateway="razorpay" if s["payment_mode"] == "online" else "cod",
-                    gateway_order_id=gw_oid,
-                    gateway_payment_id=gw_pid,
-                    signature=sig,
-                    method="upi" if s["payment_mode"] == "online" else "cod",
-                    amount_paise=total,
-                    status="captured" if s["payment_status"] == "paid" else "created",
-                    verified_at=ts if s["payment_status"] == "paid" else None,
-                    created_at=ts,
-                )
-            )
-            db.add(
-                OrderStatusLog(
-                    order_id=order.id,
-                    old_status=None,
-                    new_status="new",
-                    changed_by_id=s["user"].id,
-                    changed_by_name=s["user"].name,
-                    note="Order placed",
-                    created_at=ts,
-                )
-            )
-            if s["status"] in ("preparing", "out_for_delivery", "delivered"):
-                db.add(
-                    OrderStatusLog(
-                        order_id=order.id,
-                        old_status="new",
-                        new_status="preparing",
-                        changed_by_id=admin.id,
-                        changed_by_name=admin.name,
-                        note="Accepted and started preparing",
-                        created_at=ts + timedelta(minutes=2),
-                    )
-                )
-            if s["status"] in ("out_for_delivery", "delivered"):
-                db.add(
-                    OrderStatusLog(
-                        order_id=order.id,
-                        old_status="preparing",
-                        new_status="out_for_delivery",
-                        changed_by_id=rider1.id,
-                        changed_by_name=rider1.name,
-                        note="Picked up for delivery",
-                        created_at=ts + timedelta(minutes=10),
-                    )
-                )
-            if s["status"] == "delivered":
-                db.add(
-                    OrderStatusLog(
-                        order_id=order.id,
-                        old_status="out_for_delivery",
-                        new_status="delivered",
-                        changed_by_id=rider1.id,
-                        changed_by_name=rider1.name,
-                        note="Delivered with 4-digit OTP verification",
-                        created_at=ts + timedelta(minutes=18),
-                    )
-                )
-        db.commit()
+    # Keep orders, customers, and delivery team 100% fresh for real business launch.

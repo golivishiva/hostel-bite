@@ -1128,6 +1128,27 @@ def admin_update_settings(
     return serialize_settings(st)
 
 
+@app.post("/api/admin/orders/clear-demo")
+def admin_clear_demo_data(
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    # Safely clear all orders, payments, logs, and initial sample demo accounts
+    # while keeping Owner Admin, Store Settings, Categories, and Menu intact.
+    db.query(OrderStatusLog).delete(synchronize_session=False)
+    db.query(Payment).delete(synchronize_session=False)
+    db.query(OrderItem).delete(synchronize_session=False)
+    deleted_orders = db.query(Order).delete(synchronize_session=False)
+    demo_phones = ["7777777777", "7777777776", "8888888888", "8888888887"]
+    deleted_users = (
+        db.query(User)
+        .filter(User.role != "admin", User.phone.in_(demo_phones))
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    return {"ok": True, "deleted_orders": deleted_orders, "deleted_demo_users": deleted_users}
+
+
 # ---------------------------------------------------------------------------
 # Delivery Partner Portal
 # ---------------------------------------------------------------------------

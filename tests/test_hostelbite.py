@@ -28,21 +28,58 @@ def _login(client: TestClient, phone: str, password: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
+def _ensure_student(client: TestClient, phone: str = "7777777777", password: str = "student123") -> dict:
+    r = client.post("/api/auth/login", json={"phone": phone, "password": password})
+    if r.status_code == 401:
+        r = client.post(
+            "/api/auth/register",
+            json={
+                "name": "Test Student",
+                "phone": phone,
+                "password": password,
+                "hostel_block": "Boys Hostel - B",
+                "room_number": "304",
+            },
+        )
+        assert r.status_code == 201, r.text
+    assert r.status_code == 200 or r.status_code == 201
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def _ensure_rider(client: TestClient, admin_hdr: dict, phone: str = "8888888888", password: str = "delivery123") -> dict:
+    r = client.post("/api/auth/login", json={"phone": phone, "password": password})
+    if r.status_code == 401:
+        cr = client.post(
+            "/api/admin/delivery-partners",
+            json={"name": "Ravi Kumar", "phone": phone, "password": password},
+            headers=admin_hdr,
+        )
+        assert cr.status_code == 201, cr.text
+        r = client.post("/api/auth/login", json={"phone": phone, "password": password})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
 def test_health_and_catalog(client: TestClient):
     assert client.get("/api/health").json()["status"] == "ok"
     cats = client.get("/api/categories").json()
     assert len(cats) >= 5
     prods = client.get("/api/products").json()
     assert len(prods) >= 20
+    # Verify fresh database starts with ZERO sample orders
+    admin_hdr = _login(client, "9999999999", "admin123")
+    assert client.get("/api/admin/orders", headers=admin_hdr).json() == []
+    assert client.get("/api/admin/customers", headers=admin_hdr).json() == []
+    assert client.get("/api/admin/delivery-partners", headers=admin_hdr).json() == []
     page = client.get("/")
     assert page.status_code == 200
     assert "HostelBite" in page.text
 
 
 def test_full_online_order_payment_admin_and_otp_delivery(client: TestClient):
-    student_hdr = _login(client, "7777777777", "student123")
     admin_hdr = _login(client, "9999999999", "admin123")
-    rider_hdr = _login(client, "8888888888", "delivery123")
+    student_hdr = _ensure_student(client, "7777777777", "student123")
+    rider_hdr = _ensure_rider(client, admin_hdr, "8888888888", "delivery123")
 
     popcorn = next(p for p in client.get("/api/products").json() if "Butter Popcorn" in p["name"])
     initial_stock = popcorn["stock_qty"]
@@ -311,4 +348,12 @@ def test_no_demo_buttons_and_admin_full_crud(client: TestClient):
     assert fresh.status_code == 200
     assert fresh.json()["user"]["role"] == "admin"
     assert fresh.json()["user"]["name"] == "Shiva Owner"
+
+    # Clear demo orders endpoint leaves Owner Admin & menu intact while resetting orders/demo users
+    new_admin_hdr = {"Authorization": f"Bearer {fresh.json()['access_token']}"}
+    clr = client.post("/api/admin/orders/clear-demo", headers=new_admin_hdr)
+    assert clr.status_code == 200
+    assert clr.json()["ok"] is True
+    assert client.get("/api/admin/orders", headers=new_admin_hdr).json() == []
+    assert len(client.get("/api/products").json()) >= 20
 

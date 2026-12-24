@@ -1182,6 +1182,15 @@ function bindEvents() {
   document.getElementById("refreshDeliveryBtn").addEventListener("click", () => loadDeliveryOrders());
   document.getElementById("adminRefreshBtn").addEventListener("click", () => loadAdminTab(state.activeAdminTab));
   document.getElementById("testChimeBtn").addEventListener("click", () => { playNewOrderChime(); showToast("🔔 New order alert sound active!"); });
+  document.getElementById("clearDemoBtn").addEventListener("click", async () => {
+    if (!confirm("Delete all existing orders and sample demo accounts (Sai, Ananya, Ravi, Arjun)? Your Owner Admin account, Categories & Menu will stay safe!")) return;
+    try {
+      const res = await api("/api/admin/orders/clear-demo", { method: "POST" });
+      showToast(`Fresh start ready! Removed ${res.deleted_orders} orders & ${res.deleted_demo_users} demo accounts.`, "success");
+      loadAdminTab("orders");
+      checkAdminNewOrdersBadge();
+    } catch (err) { showToast(err.message, "error"); }
+  });
 
   // Store Open Toggle
   document.getElementById("storeOpenToggle").addEventListener("change", async (e) => {
