@@ -890,6 +890,25 @@ input, select {
   transition: border-color 0.16s, box-shadow 0.16s;
 }
 input:focus, select:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(255, 82, 0, 0.12); }
+/* Fix harsh white browser autofill background in Dark Mode */
+body.dark input:-webkit-autofill,
+body.dark input:-webkit-autofill:hover,
+body.dark input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #151822 inset !important;
+  -webkit-text-fill-color: #f3f5fa !important;
+  caret-color: #f3f5fa;
+  transition: background-color 5000s ease-in-out 0s;
+}
+/* Sleek subtle scrollbars */
+.modal-card::-webkit-scrollbar,
+.cart-items::-webkit-scrollbar,
+.cart-checkout-area::-webkit-scrollbar { width: 6px; }
+.modal-card::-webkit-scrollbar-thumb,
+.cart-items::-webkit-scrollbar-thumb,
+.cart-checkout-area::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 999px;
+}
 .two-input { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .check-row { display: flex; gap: 16px; align-items: center; }
 .check-row label { flex-direction: row; align-items: center; gap: 6px; font-weight: 700; }

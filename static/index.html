@@ -355,24 +355,24 @@
       </div>
 
       <form id="loginForm" class="auth-form">
-        <label>Mobile Number<input type="tel" name="phone" placeholder="10-digit mobile number" required /></label>
-        <label>Password<input type="password" name="password" placeholder="Enter password" required /></label>
+        <label>Mobile Number<input type="tel" name="phone" autocomplete="username" placeholder="10-digit mobile number" required /></label>
+        <label>Password<input type="password" name="password" autocomplete="current-password" placeholder="Enter password" required /></label>
         <button type="submit" class="btn-primary full">Login Securely</button>
       </form>
 
       <form id="registerForm" class="auth-form hidden">
-        <label>Full Name<input type="text" name="name" placeholder="e.g. Sai Krishna" required /></label>
-        <label>Mobile Number<input type="tel" name="phone" placeholder="10-digit mobile number" required /></label>
+        <label>Full Name<input type="text" name="name" autocomplete="name" placeholder="e.g. Sai Krishna" required /></label>
+        <label>Mobile Number<input type="tel" name="phone" autocomplete="tel" placeholder="10-digit mobile number" required /></label>
         <div class="two-input">
-          <label>Hostel Block<input type="text" name="hostel_block" placeholder="Boys Block B" required /></label>
-          <label>Room No.<input type="text" name="room_number" placeholder="304" required /></label>
+          <label>Hostel Block<input type="text" name="hostel_block" autocomplete="off" placeholder="Boys Block B" required /></label>
+          <label>Room No.<input type="text" name="room_number" autocomplete="off" placeholder="304" required /></label>
         </div>
-        <label>Password<input type="password" name="password" placeholder="Min 6 characters" minlength="6" required /></label>
+        <label>Password<input type="password" name="password" autocomplete="new-password" placeholder="Min 6 characters" minlength="6" required /></label>
         <button type="submit" class="btn-primary full">Create Student Account</button>
       </form>
 
       <p class="muted" style="margin:14px 0 0;font-size:0.8rem;text-align:center;">
-        🔒 Secure login for Students, Owner & Delivery Team.
+        👑 Owner / Delivery login? Switch to the <strong>Login</strong> tab above.
       </p>
     </div>
   </div>
