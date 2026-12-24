@@ -266,6 +266,8 @@
           <label>Free Delivery Above (₹)<input type="number" name="free_delivery_rupees" min="0" step="1" required /></label>
           <label>Minimum Order Value (₹)<input type="number" name="min_order_rupees" min="0" step="1" required /></label>
           <label>Pause Reason (if closed)<input type="text" name="paused_reason" placeholder="e.g. Heavy rain, back in 20 mins" /></label>
+          <label>Your Real UPI ID (PhonePe / GPay / Paytm)<input type="text" name="upi_id" placeholder="e.g. 9876543210@ybl" /></label>
+          <label>UPI Payee Name<input type="text" name="upi_payee_name" placeholder="e.g. HostelBite Snacks" /></label>
           <div class="form-span">
             <label>Tagline<input type="text" name="tagline" /></label>
           </div>
@@ -322,16 +324,16 @@
       </div>
       <div class="payment-mode-box">
         <h4>💳 Payment Method</h4>
-        <label class="radio-card selected" data-mode="online">
-          <input type="radio" name="payMode" value="online" checked />
+        <label class="radio-card selected" data-mode="online" id="onlinePayCard">
+          <input type="radio" name="payMode" value="online" id="payModeOnline" checked />
           <div>
-            <strong>UPI / PhonePe / GPay / Card</strong>
-            <small>Instant verification via Razorpay</small>
+            <strong>Pay via UPI QR (GPay / PhonePe / Paytm)</strong>
+            <small id="onlinePayHint">Scan exact-amount QR & enter 12-digit UTR</small>
           </div>
-          <span class="tag-green">FAST</span>
+          <span class="tag-green" id="onlinePayTag">0% FEE</span>
         </label>
-        <label class="radio-card" data-mode="cod">
-          <input type="radio" name="payMode" value="cod" />
+        <label class="radio-card" data-mode="cod" id="codPayCard">
+          <input type="radio" name="payMode" value="cod" id="payModeCod" />
           <div>
             <strong>Cash on Delivery (COD)</strong>
             <small>Pay cash or scan QR at your room door</small>
@@ -378,32 +380,34 @@
     </div>
   </div>
 
-  <!-- Payment Checkout Modal (Razorpay-style) -->
+  <!-- Real UPI QR Code Payment Modal -->
   <div class="modal-backdrop hidden" id="paymentModal">
     <div class="modal-card payment-modal">
       <div class="pay-brand-bar">
         <div>
-          <strong>HostelBite Secure Pay</strong>
+          <strong>Scan & Pay via UPI</strong>
           <small id="payOrderCodeLabel">Order HB-1000</small>
         </div>
         <div class="pay-amount" id="payAmountLabel">₹0</div>
       </div>
       <div class="pay-body">
-        <p class="pay-note" id="payModeNote">Choose payment method to complete HMAC-verified payment:</p>
-        <div class="pay-methods">
-          <button class="pay-method-btn selected" data-method="upi" type="button">
-            <span>📱</span>
-            <div><strong>UPI (GPay / PhonePe / Paytm)</strong><small>Zero fee • Instant</small></div>
-          </button>
-          <button class="pay-method-btn" data-method="card" type="button">
-            <span>💳</span>
-            <div><strong>Debit / Credit Card</strong><small>Visa, MasterCard, RuPay</small></div>
-          </button>
+        <div class="qr-box">
+          <img id="upiQrImage" alt="UPI Payment QR Code" class="upi-qr-img" />
+          <div class="upi-id-row">
+            <span id="upiIdLabel">UPI ID</span>
+            <button class="btn-outline" id="copyUpiBtn" type="button" style="padding:4px 10px;font-size:0.76rem;">Copy</button>
+          </div>
+          <a id="openUpiAppBtn" href="#" class="btn-outline full" style="text-align:center;text-decoration:none;">📱 Open GPay / PhonePe / Paytm</a>
         </div>
-        <div class="pay-actions">
-          <button class="btn-primary full lg" id="confirmPayBtn" type="button">Pay Now & Verify</button>
-          <button class="btn-outline full" id="failPayBtn" type="button">Cancel / Simulate Failed Payment</button>
-        </div>
+        <form id="utrSubmitForm" class="auth-form" style="margin-top:14px;">
+          <label>
+            Enter 12-Digit UTR / UPI Ref No. (after paying)
+            <input type="text" id="utrInput" name="utr_number" minlength="8" maxlength="32" placeholder="e.g. 435912345678" required autocomplete="off" />
+          </label>
+          <p class="muted" style="margin:0;font-size:0.78rem;">🔒 Order stays <strong>Pending Verification</strong> until the owner confirms your payment in their UPI app.</p>
+          <button class="btn-primary full lg" id="confirmPayBtn" type="submit">Submit UTR for Verification</button>
+          <button class="btn-outline full" id="failPayBtn" type="button">Cancel Order & Restore Stock</button>
+        </form>
       </div>
     </div>
   </div>

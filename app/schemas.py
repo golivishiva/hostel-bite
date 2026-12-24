@@ -48,8 +48,12 @@ class FailPaymentRequest(BaseModel):
     reason: str = Field(default="Payment cancelled by user", max_length=200)
 
 
+class SubmitUpiPaymentRequest(BaseModel):
+    utr_number: str = Field(min_length=8, max_length=32)
+
+
 class AdminOrderActionRequest(BaseModel):
-    action: str = Field(pattern="^(accept|reject|preparing|assign|out_for_delivery|deliver)$")
+    action: str = Field(pattern="^(accept|reject|preparing|assign|out_for_delivery|deliver|verify_payment|reject_payment)$")
     reason: str | None = Field(default=None, max_length=250)
     delivery_partner_id: int | None = None
     cod_collected: bool = False
@@ -128,3 +132,5 @@ class StoreSettingsUpdateRequest(BaseModel):
     min_order_paise: int | None = Field(default=None, ge=0, le=100000)
     avg_delivery_minutes: int | None = Field(default=None, ge=5, le=120)
     support_phone: str | None = Field(default=None, max_length=20)
+    upi_id: str | None = Field(default=None, max_length=120)
+    upi_payee_name: str | None = Field(default=None, max_length=120)

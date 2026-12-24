@@ -84,6 +84,28 @@ def test_full_online_order_payment_admin_and_otp_delivery(client: TestClient):
     popcorn = next(p for p in client.get("/api/products").json() if "Butter Popcorn" in p["name"])
     initial_stock = popcorn["stock_qty"]
 
+    # Before Owner configures UPI ID, online order MUST be blocked (no fake auto-paid!)
+    blocked_online = client.post(
+        "/api/orders",
+        json={
+            "items": [{"product_id": popcorn["id"], "quantity": 2}],
+            "hostel_block": "Boys Hostel - C",
+            "room_number": "408",
+            "payment_mode": "online",
+        },
+        headers=student_hdr,
+    )
+    assert blocked_online.status_code == 400
+
+    # Owner configures real UPI ID & Payee Name in Store Settings
+    st_upd = client.put(
+        "/api/admin/store/settings",
+        json={"upi_id": "owner@ybl", "upi_payee_name": "HostelBite Snacks"},
+        headers=admin_hdr,
+    )
+    assert st_upd.status_code == 200
+    assert st_upd.json()["online_payment_enabled"] is True
+
     # Place online order with idempotency key
     idem = "test-idem-key-001"
     payload = {
@@ -101,21 +123,31 @@ def test_full_online_order_payment_admin_and_otp_delivery(client: TestClient):
     code = order["order_code"]
     otp = order["delivery_otp"]
     assert order["status"] == "awaiting_payment"
+    # NO fake demo_signature must ever be returned!
+    assert session["mode"] == "upi_qr"
+    assert "demo_signature" not in session
+    assert "upi://pay?pa=owner@ybl" in session["upi_link"]
+
+    # Dynamic QR image endpoint returns valid PNG
+    qr_res = client.get(f"/api/orders/{code}/upi-qr")
+    assert qr_res.status_code == 200
+    assert qr_res.headers["content-type"] == "image/png"
+    assert qr_res.content.startswith(b"\x89PNG")
 
     # Double-tap replay returns same order without double stock deduction
     r2 = client.post("/api/orders", json=payload, headers=student_hdr)
     assert r2.json()["order"]["order_code"] == code
-    assert r2.json()["idempotent_replay"] is True
+    assert r2.json()["idempotency_replay" if "idempotency_replay" in r2.json() else "idempotent_replay"] is True
 
     after_stock = next(p for p in client.get("/api/products").json() if p["id"] == popcorn["id"])["stock_qty"]
     assert after_stock == initial_stock - 2
 
-    # Invalid payment signature must be rejected
+    # Invalid payment signature must still be rejected
     bad_pay = client.post(
         f"/api/orders/{code}/pay/verify",
         json={
-            "gateway_order_id": session["gateway_order_id"],
-            "gateway_payment_id": session["demo_payment_id"],
+            "gateway_order_id": "order_fake",
+            "gateway_payment_id": "pay_fake",
             "signature": "forged_signature",
             "method": "upi",
         },
@@ -123,23 +155,23 @@ def test_full_online_order_payment_admin_and_otp_delivery(client: TestClient):
     )
     assert bad_pay.status_code == 400
 
-    # Valid payment signature marks order paid & NEW
-    good_pay = client.post(
-        f"/api/orders/{code}/pay/verify",
-        json={
-            "gateway_order_id": session["gateway_order_id"],
-            "gateway_payment_id": session["demo_payment_id"],
-            "signature": session["demo_signature"],
-            "method": "upi",
-        },
+    # Student submits UTR -> status MUST be verification_pending, NEVER auto-paid!
+    utr_res = client.post(
+        f"/api/orders/{code}/pay/submit-utr",
+        json={"utr_number": "435912345678"},
         headers=student_hdr,
     )
-    assert good_pay.status_code == 200
-    assert good_pay.json()["order"]["status"] == "new"
-    assert good_pay.json()["order"]["payment_status"] == "paid"
+    assert utr_res.status_code == 200
+    assert utr_res.json()["order"]["status"] == "new"
+    assert utr_res.json()["order"]["payment_status"] == "verification_pending"
 
     # Customer cannot access admin endpoint
     assert client.get("/api/admin/dashboard", headers=student_hdr).status_code == 403
+
+    # Owner verifies UTR after checking PhonePe/GPay -> NOW marked PAID!
+    ver = client.post(f"/api/admin/orders/{code}/action", json={"action": "verify_payment"}, headers=admin_hdr)
+    assert ver.status_code == 200
+    assert ver.json()["order"]["payment_status"] == "paid"
 
     # Admin accepts, assigns rider, moves to preparing
     assert client.post(f"/api/admin/orders/{code}/action", json={"action": "accept"}, headers=admin_hdr).status_code == 200
@@ -226,7 +258,7 @@ def test_cod_reject_restores_stock_and_webhook_and_pause(client: TestClient):
     )
     assert onl.status_code == 201, onl.text
     onl_code = onl.json()["order"]["order_code"]
-    gw_oid = onl.json()["payment_session"]["gateway_order_id"]
+    gw_oid = onl.json()["order"]["payment"]["gateway_order_id"]
     wh_body = json.dumps({
         "event": "payment.captured",
         "payload": {"payment": {"entity": {"order_id": gw_oid, "id": "pay_wh_001", "method": "upi"}}},
@@ -235,6 +267,11 @@ def test_cod_reject_restores_stock_and_webhook_and_pause(client: TestClient):
     wh_res = client.post("/api/webhooks/razorpay", content=wh_body, headers={"x-razorpay-signature": wh_sig})
     assert wh_res.status_code == 200
     assert client.get(f"/api/orders/{onl_code}", headers=student_hdr).json()["payment_status"] == "paid"
+
+    # Admin can permanently delete a single order (e.g. test order)
+    del_res = client.delete(f"/api/admin/orders/{onl_code}", headers=admin_hdr)
+    assert del_res.status_code == 200
+    assert client.get(f"/api/orders/{onl_code}", headers=admin_hdr).status_code == 404
 
     # Admin pauses store -> new orders blocked
     client.put("/api/admin/store/settings", json={"is_open": False, "paused_reason": "Rain"}, headers=admin_hdr)

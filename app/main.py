@@ -1,14 +1,17 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import io
 import json
 import re
 import secrets
 from pathlib import Path
+from urllib.parse import quote
 
+import qrcode
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, inspect, or_, select, text
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import settings
@@ -38,6 +41,7 @@ from app.schemas import (
     ProfileUpdateRequest,
     RegisterRequest,
     StoreSettingsUpdateRequest,
+    SubmitUpiPaymentRequest,
     VerifyPaymentRequest,
 )
 from app.security import (
@@ -100,6 +104,7 @@ def serialize_user(u: User) -> dict:
 
 
 def serialize_settings(st: StoreSettings) -> dict:
+    upi_clean = (st.upi_id or "").strip()
     return {
         "store_name": st.store_name,
         "tagline": st.tagline,
@@ -111,6 +116,9 @@ def serialize_settings(st: StoreSettings) -> dict:
         "min_order_paise": st.min_order_paise,
         "avg_delivery_minutes": st.avg_delivery_minutes,
         "support_phone": st.support_phone,
+        "upi_id": upi_clean,
+        "upi_payee_name": (st.upi_payee_name or st.store_name or "HostelBite").strip(),
+        "online_payment_enabled": bool(upi_clean or settings.is_live_razorpay),
         "live_razorpay": settings.is_live_razorpay,
     }
 
@@ -240,9 +248,22 @@ def _generate_order_code(db: Session) -> str:
     return f"HB-{candidate_num}"
 
 
+def _ensure_schema_migrations() -> None:
+    """Safely add newly introduced columns on existing SQLite/PostgreSQL databases."""
+    inspector = inspect(engine)
+    if "store_settings" in inspector.get_table_names():
+        existing_cols = {c["name"] for c in inspector.get_columns("store_settings")}
+        with engine.begin() as conn:
+            if "upi_id" not in existing_cols:
+                conn.execute(text("ALTER TABLE store_settings ADD COLUMN upi_id VARCHAR(120)"))
+            if "upi_payee_name" not in existing_cols:
+                conn.execute(text("ALTER TABLE store_settings ADD COLUMN upi_payee_name VARCHAR(120)"))
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    _ensure_schema_migrations()
     with SessionLocal() as db:
         seed_database(db)
     yield
@@ -371,6 +392,12 @@ def create_order(
         msg = st.paused_reason or "Orders are currently paused. Please try again shortly."
         raise HTTPException(status_code=503, detail=msg)
 
+    if payload.payment_mode == "online" and not (st.upi_id and st.upi_id.strip()) and not settings.is_live_razorpay:
+        raise HTTPException(
+            status_code=400,
+            detail="Online UPI payment is not configured yet. Please use Cash on Delivery (COD).",
+        )
+
     # Idempotency check prevents duplicate orders on double-taps
     if payload.idempotency_key:
         existing = (
@@ -382,7 +409,7 @@ def create_order(
         if existing:
             return {
                 "order": serialize_order(existing, include_otp=True),
-                "payment_session": _build_payment_session(existing),
+                "payment_session": _build_payment_session(existing, st),
                 "idempotent_replay": True,
             }
 
@@ -462,9 +489,10 @@ def create_order(
         db.flush()
 
         gw_order_id = f"order_{order_code.lower()}_{secrets.token_hex(3)}"
+        gateway_name = "razorpay" if (payload.payment_mode == "online" and settings.is_live_razorpay) else ("upi_qr" if payload.payment_mode == "online" else "cod")
         payment = Payment(
             order_id=order.id,
-            gateway="razorpay" if payload.payment_mode == "online" else "cod",
+            gateway=gateway_name,
             gateway_order_id=gw_order_id,
             method="upi" if payload.payment_mode == "online" else "cod",
             amount_paise=total,
@@ -492,31 +520,113 @@ def create_order(
     loaded = _load_order(db, order_code)
     return {
         "order": serialize_order(loaded, include_otp=True, include_logs=True),
-        "payment_session": _build_payment_session(loaded),
+        "payment_session": _build_payment_session(loaded, st),
     }
 
 
-def _build_payment_session(order: Order) -> dict | None:
-    if order.payment_mode != "online" or not order.payment or order.payment_status == "paid":
+def _build_upi_link(order: Order, st: StoreSettings) -> str:
+    upi_id = (st.upi_id or "").strip()
+    payee = (st.upi_payee_name or st.store_name or "HostelBite").strip()
+    amount_str = f"{order.total_paise / 100:.2f}"
+    note = f"HostelBite {order.order_code}"
+    return f"upi://pay?pa={quote(upi_id, safe='@._-')}&pn={quote(payee)}&am={amount_str}&cu=INR&tn={quote(note)}"
+
+
+def _build_payment_session(order: Order, st: StoreSettings) -> dict | None:
+    if order.payment_mode != "online" or not order.payment or order.payment_status in ("paid", "verification_pending"):
         return None
-    # In demo mode (no live Razorpay key), provide a signed test token so the built-in
-    # UPI/Card checkout modal completes real backend HMAC verification seamlessly.
-    session = {
-        "gateway": "razorpay",
-        "live_mode": settings.is_live_razorpay,
-        "key_id": settings.razorpay_key_id or "rzp_test_hostelbite_demo",
-        "gateway_order_id": order.payment.gateway_order_id,
+    if settings.is_live_razorpay:
+        return {
+            "mode": "razorpay",
+            "gateway": "razorpay",
+            "live_mode": True,
+            "key_id": settings.razorpay_key_id,
+            "gateway_order_id": order.payment.gateway_order_id,
+            "amount_paise": order.total_paise,
+            "currency": "INR",
+            "order_code": order.order_code,
+            "customer_name": order.customer_name,
+            "customer_phone": order.customer_phone,
+        }
+    if not (st.upi_id and st.upi_id.strip()):
+        return None
+    upi_link = _build_upi_link(order, st)
+    return {
+        "mode": "upi_qr",
+        "gateway": "upi_qr",
+        "live_mode": True,
+        "upi_id": st.upi_id.strip(),
+        "upi_payee_name": (st.upi_payee_name or st.store_name or "HostelBite").strip(),
+        "upi_link": upi_link,
+        "qr_url": f"/api/orders/{order.order_code}/upi-qr",
         "amount_paise": order.total_paise,
         "currency": "INR",
         "order_code": order.order_code,
-        "customer_name": order.customer_name,
-        "customer_phone": order.customer_phone,
     }
-    if not settings.is_live_razorpay:
-        demo_payment_id = f"pay_{secrets.token_hex(6)}"
-        session["demo_payment_id"] = demo_payment_id
-        session["demo_signature"] = generate_razorpay_signature(order.payment.gateway_order_id, demo_payment_id)
-    return session
+
+
+@app.get("/api/orders/{order_code}/upi-qr")
+def order_upi_qr(order_code: str, db: Session = Depends(get_db)):
+    order = _load_order(db, order_code)
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found.")
+    st = get_store_settings(db)
+    if not (st.upi_id and st.upi_id.strip()):
+        raise HTTPException(status_code=400, detail="Store UPI ID is not configured.")
+    upi_link = _build_upi_link(order, st)
+    qr = qrcode.QRCode(version=None, box_size=8, border=2)
+    qr.add_data(upi_link)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="#13161f", back_color="#ffffff")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return Response(content=buf.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/orders/{order_code}/pay/submit-utr")
+def submit_upi_utr(
+    order_code: str,
+    payload: SubmitUpiPaymentRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    order = _load_order(db, order_code)
+    if not order or order.customer_id != user.id:
+        raise HTTPException(status_code=404, detail="Order not found.")
+    if order.payment_mode != "online" or not order.payment:
+        raise HTTPException(status_code=400, detail="Not an online UPI order.")
+    if order.payment_status == "paid":
+        return {"order": serialize_order(order, include_otp=True, include_logs=True)}
+    if order.status not in ("awaiting_payment", "new"):
+        raise HTTPException(status_code=400, detail="Order is no longer awaiting payment.")
+
+    utr = re.sub(r"\s+", "", payload.utr_number).upper()
+    if not re.match(r"^[A-Z0-9]{8,32}$", utr):
+        raise HTTPException(status_code=400, detail="Please enter a valid 12-digit UPI UTR / Reference number.")
+
+    duplicate = db.query(Payment).filter(Payment.gateway_payment_id == utr, Payment.order_id != order.id).first()
+    if duplicate:
+        raise HTTPException(status_code=409, detail="This UTR reference number was already submitted for another order.")
+
+    old_status = order.status
+    order.payment.gateway = "upi_qr"
+    order.payment.gateway_payment_id = utr
+    order.payment.method = "upi"
+    order.payment.status = "verification_pending"
+    order.payment_status = "verification_pending"
+    order.status = "new"
+    db.add(
+        OrderStatusLog(
+            order_id=order.id,
+            old_status=old_status,
+            new_status="new",
+            changed_by_id=user.id,
+            changed_by_name=user.name,
+            note=f"Customer submitted UPI UTR: {utr} (awaiting owner verification)",
+        )
+    )
+    db.commit()
+    return {"order": serialize_order(_load_order(db, order_code), include_otp=True, include_logs=True)}
 
 
 @app.post("/api/orders/{order_code}/pay/verify")
@@ -735,6 +845,7 @@ def admin_dashboard(_admin: User = Depends(require_admin), db: Session = Depends
     counts = {
         "total": len(orders),
         "new": sum(1 for o in orders if o.status == "new"),
+        "verify_pending": sum(1 for o in orders if o.payment_status == "verification_pending" and o.status not in ("rejected", "cancelled")),
         "accepted": sum(1 for o in orders if o.status == "accepted"),
         "preparing": sum(1 for o in orders if o.status == "preparing"),
         "out_for_delivery": sum(1 for o in orders if o.status == "out_for_delivery"),
@@ -819,7 +930,25 @@ def admin_order_action(
     action = payload.action
     note = ""
 
-    if action == "accept":
+    if action == "verify_payment":
+        if order.payment_mode != "online" or order.payment_status == "paid":
+            raise HTTPException(status_code=400, detail="Order does not have a pending online payment to verify.")
+        order.payment_status = "paid"
+        if order.payment:
+            order.payment.status = "captured"
+            order.payment.verified_at = utcnow()
+        note = f"Owner verified UPI payment ({order.payment.gateway_payment_id if order.payment else ''})."
+    elif action == "reject_payment":
+        if order.payment_status != "verification_pending":
+            raise HTTPException(status_code=400, detail="No pending UPI verification on this order.")
+        _restore_order_stock(db, order)
+        order.payment_status = "failed"
+        order.status = "rejected"
+        order.reject_reason = (payload.reason or "UPI payment not received / invalid UTR").strip()
+        if order.payment:
+            order.payment.status = "failed"
+        note = f"Payment rejected: {order.reject_reason}. Stock restored."
+    elif action == "accept":
         if order.status != "new":
             raise HTTPException(status_code=400, detail="Only NEW orders can be accepted.")
         order.status = "accepted"
@@ -883,6 +1012,23 @@ def admin_order_action(
     )
     db.commit()
     return {"order": serialize_order(_load_order(db, order_code), include_otp=True, include_logs=True)}
+
+
+@app.delete("/api/admin/orders/{order_code}")
+def admin_delete_order(
+    order_code: str,
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    order = _load_order(db, order_code)
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found.")
+    # Restore stock if order was still active (not yet delivered/rejected/cancelled)
+    if order.status in ("awaiting_payment", "new", "accepted", "preparing", "out_for_delivery"):
+        _restore_order_stock(db, order)
+    db.delete(order)
+    db.commit()
+    return {"ok": True, "deleted_order_code": order_code.upper()}
 
 
 @app.get("/api/admin/products")

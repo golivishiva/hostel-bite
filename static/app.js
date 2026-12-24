@@ -234,6 +234,30 @@ async function loadStoreStatus() {
     toggle.checked = st.is_open;
     document.getElementById("storeOpenToggleLabel").textContent = st.is_open ? "Store Open" : "Paused";
   }
+
+  // Enable/disable online UPI option based on whether owner configured real UPI ID
+  const onlineCard = document.getElementById("onlinePayCard");
+  const onlineRadio = document.getElementById("payModeOnline");
+  const codCard = document.getElementById("codPayCard");
+  const codRadio = document.getElementById("payModeCod");
+  const hint = document.getElementById("onlinePayHint");
+  const tag = document.getElementById("onlinePayTag");
+  if (onlineCard && onlineRadio && codRadio) {
+    if (st.online_payment_enabled) {
+      onlineCard.classList.remove("disabled-card");
+      onlineRadio.disabled = false;
+      if (hint) hint.textContent = "Scan exact-amount QR & enter 12-digit UTR";
+      if (tag) { tag.textContent = "0% FEE"; tag.style.background = ""; }
+    } else {
+      onlineCard.classList.add("disabled-card");
+      onlineCard.classList.remove("selected");
+      onlineRadio.disabled = true;
+      codRadio.checked = true;
+      codCard.classList.add("selected");
+      if (hint) hint.textContent = "Not set up yet — owner can add UPI ID in Settings";
+      if (tag) { tag.textContent = "SOON"; tag.style.background = "#64748b"; }
+    }
+  }
 }
 
 async function loadCategories() {
@@ -429,9 +453,9 @@ function updateCartUI() {
     <div class="bill-line"><span>Hostel Delivery Fee</span><span>${fee === 0 ? '<strong style="color:var(--green)">FREE</strong>' : rupees(fee)}</span></div>
     <div class="bill-line total"><span>To Pay</span><span>${rupees(total)}</span></div>`;
 
-  const mode = document.querySelector('input[name="payMode"]:checked')?.value || "online";
+  const mode = document.querySelector('input[name="payMode"]:checked')?.value || "cod";
   document.getElementById("placeOrderBtn").textContent =
-    mode === "online" ? `Pay ${rupees(total)} Securely →` : `Place COD Order (${rupees(total)}) →`;
+    mode === "online" ? `Show UPI QR (${rupees(total)}) →` : `Place COD Order (${rupees(total)}) →`;
 }
 
 function toggleCart(open) {
@@ -473,11 +497,8 @@ async function handlePlaceOrder() {
     });
 
     if (payment_mode === "online" && res.payment_session) {
-      state.pendingPaymentSession = res.payment_session;
-      document.getElementById("payOrderCodeLabel").textContent = `Order ${res.order.order_code}`;
-      document.getElementById("payAmountLabel").textContent = rupees(res.order.total_paise);
+      openUpiPaymentModal(res.payment_session);
       toggleCart(false);
-      openModal("paymentModal");
     } else {
       state.cart = {};
       saveCart();
@@ -493,27 +514,39 @@ async function handlePlaceOrder() {
   }
 }
 
-async function handleConfirmPayment() {
+function openUpiPaymentModal(session) {
+  state.pendingPaymentSession = session;
+  document.getElementById("payOrderCodeLabel").textContent = `Order ${session.order_code}`;
+  document.getElementById("payAmountLabel").textContent = rupees(session.amount_paise);
+  document.getElementById("upiQrImage").src = `${session.qr_url}?t=${Date.now()}`;
+  document.getElementById("upiIdLabel").textContent = `${session.upi_payee_name} • ${session.upi_id}`;
+  document.getElementById("openUpiAppBtn").href = session.upi_link || "#";
+  document.getElementById("utrInput").value = "";
+  openModal("paymentModal");
+}
+
+async function handleSubmitUtr(e) {
+  e.preventDefault();
   const s = state.pendingPaymentSession;
   if (!s) return;
+  const utr_number = document.getElementById("utrInput").value.trim();
+  if (utr_number.length < 8) {
+    showToast("Please enter a valid 12-digit UPI UTR / Reference number.", "error");
+    return;
+  }
   const btn = document.getElementById("confirmPayBtn");
   btn.disabled = true;
   try {
-    await api(`/api/orders/${s.order_code}/pay/verify`, {
+    await api(`/api/orders/${s.order_code}/pay/submit-utr`, {
       method: "POST",
-      body: {
-        gateway_order_id: s.gateway_order_id,
-        gateway_payment_id: s.demo_payment_id,
-        signature: s.demo_signature,
-        method: state.selectedPayMethod,
-      },
+      body: { utr_number },
     });
     state.pendingPaymentSession = null;
     state.cart = {};
     saveCart();
     closeModal("paymentModal");
     launchConfetti();
-    showToast(`Payment verified! Order ${s.order_code} confirmed.`, "success");
+    showToast(`UTR submitted for ${s.order_code}! Owner will verify shortly.`, "success");
     switchView("orders");
   } catch (err) {
     showToast(err.message, "error");
@@ -590,11 +623,14 @@ async function loadMyOrders(silent = false) {
           ${o.items.map((it) => `<div class="order-item-line"><span>${esc(it.emoji)} ${esc(it.name)} × ${it.quantity}</span><strong>${rupees(it.line_total_paise)}</strong></div>`).join("")}
         </div>
         <div class="order-meta-grid">
+          ${o.payment?.gateway_payment_id ? `<span>🧾 UTR: <strong>${esc(o.payment.gateway_payment_id)}</strong></span>` : ""}
           ${o.delivery_partner ? `<span>🛵 Rider: <strong>${esc(o.delivery_partner.name)}</strong> (${esc(o.delivery_partner.phone)})</span>` : ""}
           ${o.customer_note ? `<span>📝 Note: <strong>${esc(o.customer_note)}</strong></span>` : ""}
           ${o.reject_reason ? `<span style="color:var(--red)">Reason: <strong>${esc(o.reject_reason)}</strong></span>` : ""}
         </div>
+        ${o.payment_status === "verification_pending" ? `<div class="utr-alert-strip"><span>⏳ Waiting for owner to verify your UPI payment (UTR: ${esc(o.payment?.gateway_payment_id || "")})</span></div>` : ""}
         <div class="order-actions">
+          ${o.status === "awaiting_payment" && o.payment_mode === "online" && state.store?.upi_id ? `<button class="btn-primary" data-paynow="${o.order_code}" data-amt="${o.total_paise}">📱 Scan QR & Enter UTR</button>` : ""}
           ${!["delivered", "rejected", "cancelled"].includes(o.status) ? `<div class="otp-box"><span>Share OTP at Door:</span><strong>${esc(o.delivery_otp)}</strong></div>` : ""}
           ${["new", "awaiting_payment"].includes(o.status) ? `<button class="btn-outline" data-cancel="${o.order_code}">Cancel Order</button>` : ""}
           <button class="btn-outline" data-reorder='${esc(JSON.stringify(o.items.map((i) => ({ id: i.product_id, qty: i.quantity }))))}'>↻ Reorder</button>
@@ -602,6 +638,17 @@ async function loadMyOrders(silent = false) {
       </div>`
       )
       .join("");
+
+    container.querySelectorAll("[data-paynow]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const code = b.dataset.paynow;
+        const amt = Number(b.dataset.amt);
+        const upiId = state.store.upi_id;
+        const payee = state.store.upi_payee_name || state.store.store_name || "HostelBite";
+        const upiLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${(amt / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent("HostelBite " + code)}`;
+        openUpiPaymentModal({ order_code: code, amount_paise: amt, upi_id: upiId, upi_payee_name: payee, upi_link: upiLink, qr_url: `/api/orders/${code}/upi-qr` });
+      })
+    );
 
     container.querySelectorAll("[data-cancel]").forEach((b) =>
       b.addEventListener("click", async () => {
@@ -664,10 +711,10 @@ async function loadAdminDashboard(kpisOnly = false) {
   const kpiHtml = `
     <div class="kpi-card green"><small>Verified Revenue</small><strong>${rupees(dash.revenue_paise)}</strong></div>
     <div class="kpi-card orange"><small>New (Needs Accept)</small><strong>${c.new}</strong></div>
+    <div class="kpi-card" style="border-color:rgba(217,119,6,0.4)"><small>UPI Verify Pending</small><strong style="color:var(--amber)">${c.verify_pending || 0}</strong></div>
     <div class="kpi-card blue"><small>Preparing / On Way</small><strong>${c.accepted + c.preparing + c.out_for_delivery}</strong></div>
     <div class="kpi-card"><small>Delivered Orders</small><strong>${c.delivered}</strong></div>
-    <div class="kpi-card"><small>COD Pending</small><strong>${rupees(dash.cod_pending_paise)}</strong></div>
-    <div class="kpi-card"><small>Refunded</small><strong>${rupees(dash.refunded_paise)}</strong></div>`;
+    <div class="kpi-card"><small>COD Pending</small><strong>${rupees(dash.cod_pending_paise)}</strong></div>`;
   document.getElementById("adminQuickKpis").innerHTML = kpiHtml;
   document.getElementById("chipNewCount").textContent = c.new;
 
@@ -728,6 +775,14 @@ async function loadAdminOrders(silent = false) {
         <div class="order-items-mini">
           ${o.items.map((it) => `<div class="order-item-line"><span>${esc(it.emoji)} ${esc(it.name)} × ${it.quantity}</span><strong>${rupees(it.line_total_paise)}</strong></div>`).join("")}
         </div>
+        ${o.payment_status === "verification_pending" ? `
+          <div class="utr-alert-strip">
+            <span>⚠️ Verify UPI in PhonePe/GPay • UTR: <strong style="letter-spacing:0.06em">${esc(o.payment?.gateway_payment_id || "—")}</strong> • Amt: <strong>${rupees(o.total_paise)}</strong></span>
+            <div style="display:flex;gap:6px;">
+              <button class="btn-success" data-act="verify_payment" data-code="${o.order_code}" style="padding:6px 12px;font-size:0.78rem;">✓ Payment Received</button>
+              <button class="btn-danger" data-act="reject_payment" data-code="${o.order_code}" style="padding:6px 12px;font-size:0.78rem;">✕ Not Received</button>
+            </div>
+          </div>` : ""}
         <div class="order-meta-grid">
           ${o.delivery_partner ? `<span>🛵 Assigned: <strong>${esc(o.delivery_partner.name)}</strong></span>` : `<span>🛵 Assigned: <strong>Unassigned</strong></span>`}
           ${o.customer_note ? `<span>📝 Note: <strong>${esc(o.customer_note)}</strong></span>` : ""}
@@ -746,6 +801,7 @@ async function loadAdminOrders(silent = false) {
           ${["accepted", "preparing"].includes(o.status) ? `<button class="btn-outline" data-act="out_for_delivery" data-code="${o.order_code}">🛵 Out for Delivery</button>` : ""}
           ${["accepted", "preparing", "out_for_delivery"].includes(o.status) ? `<button class="btn-success" data-act="deliver" data-code="${o.order_code}">✓ Mark Delivered</button>` : ""}
           ${["new", "accepted", "preparing"].includes(o.status) ? `<button class="btn-danger" data-reject="${o.order_code}">✕ Reject</button>` : ""}
+          <button class="btn-icon-danger" data-del-order="${o.order_code}" title="Delete this order permanently">🗑️</button>
         </div>
       </div>`
       )
@@ -784,6 +840,19 @@ async function loadAdminOrders(silent = false) {
       btn.addEventListener("click", () => {
         state.rejectTargetCode = btn.dataset.reject;
         openModal("rejectModal");
+      })
+    );
+    list.querySelectorAll("[data-del-order]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const code = btn.dataset.delOrder;
+        if (!confirm(`Permanently delete order ${code}? Active order stock will be restored automatically.`)) return;
+        try {
+          await api(`/api/admin/orders/${code}`, { method: "DELETE" });
+          showToast(`Order ${code} deleted.`, "success");
+          loadAdminOrders();
+          loadAdminDashboard(true);
+          checkAdminNewOrdersBadge();
+        } catch (err) { showToast(err.message, "error"); }
       })
     );
   } catch (err) {
@@ -975,6 +1044,8 @@ function fillStoreSettingsForm() {
   f.free_delivery_rupees.value = Math.round(st.free_delivery_above_paise / 100);
   f.min_order_rupees.value = Math.round(st.min_order_paise / 100);
   f.paused_reason.value = st.paused_reason || "";
+  f.upi_id.value = st.upi_id || "";
+  f.upi_payee_name.value = st.upi_payee_name || "";
   f.tagline.value = st.tagline;
 }
 
@@ -1107,7 +1178,12 @@ function bindEvents() {
 
   // Payment mode selection
   document.querySelectorAll(".radio-card").forEach((card) =>
-    card.addEventListener("click", () => {
+    card.addEventListener("click", (e) => {
+      if (card.classList.contains("disabled-card")) {
+        e.preventDefault();
+        showToast("Owner hasn't added a UPI ID yet — please use Cash on Delivery.", "info");
+        return;
+      }
       document.querySelectorAll(".radio-card").forEach((c) => c.classList.remove("selected"));
       card.classList.add("selected");
       card.querySelector("input").checked = true;
@@ -1116,15 +1192,14 @@ function bindEvents() {
   );
   document.getElementById("placeOrderBtn").addEventListener("click", handlePlaceOrder);
 
-  // Payment modal buttons
-  document.querySelectorAll(".pay-method-btn").forEach((btn) =>
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".pay-method-btn").forEach((b) => b.classList.remove("selected"));
-      btn.classList.add("selected");
-      state.selectedPayMethod = btn.dataset.method;
-    })
-  );
-  document.getElementById("confirmPayBtn").addEventListener("click", handleConfirmPayment);
+  // UPI QR Payment modal buttons
+  document.getElementById("utrSubmitForm").addEventListener("submit", handleSubmitUtr);
+  document.getElementById("copyUpiBtn").addEventListener("click", async () => {
+    const upi = state.pendingPaymentSession?.upi_id;
+    if (!upi) return;
+    try { await navigator.clipboard.writeText(upi); showToast(`Copied UPI ID: ${upi}`, "success"); }
+    catch { showToast(upi, "info"); }
+  });
   document.getElementById("failPayBtn").addEventListener("click", handleFailPayment);
 
   // Auth tabs & forms
@@ -1350,6 +1425,8 @@ function bindEvents() {
           free_delivery_above_paise: Math.round(Number(f.free_delivery_rupees.value) * 100),
           min_order_paise: Math.round(Number(f.min_order_rupees.value) * 100),
           paused_reason: f.paused_reason.value,
+          upi_id: f.upi_id.value.trim(),
+          upi_payee_name: f.upi_payee_name.value.trim(),
           tagline: f.tagline.value,
         },
       });

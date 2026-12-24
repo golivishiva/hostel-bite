@@ -32,6 +32,8 @@ class StoreSettings(Base):
     min_order_paise: Mapped[int] = mapped_column(Integer, default=4000)  # ₹40
     avg_delivery_minutes: Mapped[int] = mapped_column(Integer, default=18)
     support_phone: Mapped[str] = mapped_column(String(20), default="9999999999")
+    upi_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    upi_payee_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 

@@ -701,6 +701,51 @@ body.dark .btn-auth { background: linear-gradient(135deg, var(--brand), var(--br
 .badge.rejected, .badge.cancelled, .badge.failed { background: var(--red-soft); color: var(--red); }
 .badge.refunded { background: rgba(126, 34, 206, 0.14); color: #9333ea; }
 .badge.cod, .badge.pending { background: var(--surface-2); color: var(--muted); }
+.badge.verification_pending { background: var(--amber-soft); color: var(--amber); border: 1px solid rgba(217, 119, 6, 0.3); }
+
+.qr-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  background: var(--surface-2);
+  border-radius: 16px;
+  border: 1px solid var(--border);
+}
+.upi-qr-img {
+  width: 210px;
+  height: 210px;
+  background: #fff;
+  padding: 8px;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  object-fit: contain;
+}
+.upi-id-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  word-break: break-all;
+}
+.utr-alert-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--amber-soft);
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  color: var(--amber);
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  margin: 8px 0;
+}
+.radio-card.disabled-card { opacity: 0.55; cursor: not-allowed; }
 
 .otp-box {
   display: inline-flex;
