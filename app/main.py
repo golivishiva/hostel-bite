@@ -931,6 +931,8 @@ def admin_order_action(
     note = ""
 
     if action == "verify_payment":
+        if order.status in ("rejected", "cancelled"):
+            raise HTTPException(status_code=400, detail="Cannot verify payment on a rejected or cancelled order.")
         if order.payment_mode != "online" or order.payment_status == "paid":
             raise HTTPException(status_code=400, detail="Order does not have a pending online payment to verify.")
         order.payment_status = "paid"
@@ -991,6 +993,8 @@ def admin_order_action(
     elif action == "deliver":
         if order.status not in ("preparing", "out_for_delivery", "accepted"):
             raise HTTPException(status_code=400, detail="Order is not ready to be marked delivered.")
+        if order.payment_mode == "online" and order.payment_status == "verification_pending":
+            raise HTTPException(status_code=400, detail="Please verify the UPI payment first before marking delivered.")
         if order.payment_mode == "cod":
             order.cod_collected = True
             order.payment_status = "paid"

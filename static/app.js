@@ -15,7 +15,7 @@ const state = {
   adminSearch: "",
   riders: [],
   pendingPaymentSession: null,
-  selectedPayMethod: "upi",
+  paymentFromCheckout: false,
   lastNewOrderCount: null,
   otpTargetCode: null,
   rejectTargetCode: null,
@@ -504,7 +504,7 @@ async function handlePlaceOrder() {
     });
 
     if (payment_mode === "online" && res.payment_session) {
-      openUpiPaymentModal(res.payment_session);
+      openUpiPaymentModal(res.payment_session, true);
       toggleCart(false);
     } else {
       state.cart = {};
@@ -521,8 +521,9 @@ async function handlePlaceOrder() {
   }
 }
 
-function openUpiPaymentModal(session) {
+function openUpiPaymentModal(session, fromCheckout = false) {
   state.pendingPaymentSession = session;
+  state.paymentFromCheckout = fromCheckout;
   document.getElementById("payOrderCodeLabel").textContent = `Order ${session.order_code}`;
   document.getElementById("payAmountLabel").textContent = rupees(session.amount_paise);
   document.getElementById("upiQrImage").src = `${session.qr_url}?t=${Date.now()}`;
@@ -549,8 +550,11 @@ async function handleSubmitUtr(e) {
       body: { utr_number },
     });
     state.pendingPaymentSession = null;
-    state.cart = {};
-    saveCart();
+    if (state.paymentFromCheckout) {
+      state.cart = {};
+      saveCart();
+    }
+    state.paymentFromCheckout = false;
     closeModal("paymentModal");
     launchConfetti();
     showToast(`UTR submitted for ${s.order_code}! Owner will verify shortly.`, "success");
@@ -653,7 +657,7 @@ async function loadMyOrders(silent = false) {
         const upiId = state.store.upi_id;
         const payee = state.store.upi_payee_name || state.store.store_name || "HostelBite";
         const upiLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${(amt / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent("HostelBite " + code)}`;
-        openUpiPaymentModal({ order_code: code, amount_paise: amt, upi_id: upiId, upi_payee_name: payee, upi_link: upiLink, qr_url: `/api/orders/${code}/upi-qr` });
+        openUpiPaymentModal({ order_code: code, amount_paise: amt, upi_id: upiId, upi_payee_name: payee, upi_link: upiLink, qr_url: `/api/orders/${code}/upi-qr` }, false);
       })
     );
 
@@ -669,9 +673,21 @@ async function loadMyOrders(silent = false) {
     container.querySelectorAll("[data-reorder]").forEach((b) =>
       b.addEventListener("click", () => {
         const items = JSON.parse(b.dataset.reorder);
-        items.forEach((it) => { if (it.id) state.cart[it.id] = (state.cart[it.id] || 0) + it.qty; });
+        let added = 0;
+        let skipped = 0;
+        items.forEach((it) => {
+          const prod = state.products.find((p) => p.id === it.id && p.in_stock);
+          if (prod) {
+            state.cart[it.id] = Math.min(prod.stock_qty, (state.cart[it.id] || 0) + it.qty);
+            added += 1;
+          } else {
+            skipped += 1;
+          }
+        });
         saveCart();
-        toggleCart(true);
+        if (skipped > 0) showToast(`${skipped} unavailable item(s) skipped from reorder.`, "info");
+        if (added > 0) toggleCart(true);
+        else showToast("Those snacks are currently out of stock.", "error");
       })
     );
   } catch (err) {
@@ -749,6 +765,15 @@ async function loadAdminDashboard(kpisOnly = false) {
 
 async function loadAdminOrders(silent = false) {
   try {
+    // Don't interrupt the owner while selecting a delivery partner in a dropdown
+    if (silent) {
+      const listEl = document.getElementById("adminOrdersList");
+      const activeEl = document.activeElement;
+      const hasOpenSelection = Array.from(listEl?.querySelectorAll("select.inline-select") || []).some(
+        (sel) => sel === activeEl || sel.value !== ""
+      );
+      if (hasOpenSelection) return;
+    }
     const params = new URLSearchParams();
     if (state.adminStatusFilter !== "all") params.set("status", state.adminStatusFilter);
     if (state.adminSearch) params.set("search", state.adminSearch);
