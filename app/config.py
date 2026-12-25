@@ -7,6 +7,8 @@ def _load_database_url() -> str:
         os.getenv("DATABASE_URL")
         or os.getenv("NEON_DATABASE_URL")
         or os.getenv("POSTGRES_URL")
+        or os.getenv("DATABASEURL")
+        or os.getenv("databaseurl")
         or ""
     ).strip()
     # Handle accidental surrounding quotes or `psql '...'` copy-paste from Neon dashboard
@@ -21,11 +23,20 @@ def _load_database_url() -> str:
     return raw
 
 
+def _load_jwt_secret() -> str:
+    return (
+        os.getenv("JWT_SECRET")
+        or os.getenv("JWT")
+        or os.getenv("jwt")
+        or "hostelbite-dev-secret-change-in-prod-2026"
+    ).strip()
+
+
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "HostelBite"
     database_url: str = _load_database_url()
-    jwt_secret: str = os.getenv("JWT_SECRET", "hostelbite-dev-secret-change-in-prod-2026")
+    jwt_secret: str = _load_jwt_secret()
     jwt_algorithm: str = "HS256"
     jwt_expire_hours: int = int(os.getenv("JWT_EXPIRE_HOURS", "720"))  # 30 days persistent login
     # Optional owner admin defaults (used when initializing an empty database)
