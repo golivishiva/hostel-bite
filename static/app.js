@@ -772,19 +772,6 @@ function loadAdminTab(tab) {
 
 async function loadAdminDashboard(kpisOnly = false) {
   const dash = await api("/api/admin/dashboard");
-  const dbBadge = document.getElementById("dbStatusBadge");
-  const dbWarn = document.getElementById("dbWarningBanner");
-  if (dash.database && dbBadge && dbWarn) {
-    if (dash.database.persistent) {
-      dbBadge.className = "badge paid";
-      dbBadge.textContent = "🟢 PostgreSQL Saved";
-      dbWarn.classList.add("hidden");
-    } else {
-      dbBadge.className = "badge rejected";
-      dbBadge.textContent = "⚠️ Temp SQLite DB";
-      dbWarn.classList.remove("hidden");
-    }
-  }
   const c = dash.counts;
   const kpiHtml = `
     <div class="kpi-card green"><small>Verified Revenue</small><strong>${rupees(dash.revenue_paise)}</strong></div>

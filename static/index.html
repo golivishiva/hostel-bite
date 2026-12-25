@@ -8,10 +8,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="HostelBite" />
   <title>HostelBite — College Hostel Snack Delivery</title>
-  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261225d" />
-  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=20261225d" />
-  <link rel="manifest" href="/static/manifest.json?v=20261225d" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261225d" />
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261225e" />
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=20261225e" />
+  <link rel="manifest" href="/static/manifest.json?v=20261225e" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261225e" />
 </head>
 <body>
   <!-- Razor-sharp Full-HD Vector Launch Splash -->
@@ -169,7 +169,6 @@
           <p class="muted">Live order queue, accept/reject with auto-refund, inventory & sales analytics.</p>
         </div>
         <div class="admin-quick-controls">
-          <span class="badge cod" id="dbStatusBadge">Checking DB...</span>
           <label class="toggle-switch" title="Pause or Resume accepting orders">
             <input type="checkbox" id="storeOpenToggle" checked />
             <span class="slider"></span>
@@ -179,10 +178,6 @@
           <button class="btn-outline" id="adminRefreshBtn" type="button">↻ Refresh</button>
           <button class="btn-danger" id="clearDemoBtn" type="button" title="Delete all sample orders and demo users">🧹 Clear Demo Data</button>
         </div>
-      </div>
-
-      <div id="dbWarningBanner" class="utr-alert-strip hidden" style="margin-bottom:14px;background:rgba(229,57,53,0.14);border-color:rgba(229,57,53,0.45);color:#ff6b6b;">
-        <span>⚠️ <strong>Temporary SQLite DB active!</strong> Data will reset when Render sleeps. Set <code>DATABASE_URL</code> (your Neon PostgreSQL link) in Render → Environment Variables so all orders, customers & edits save permanently forever.</span>
       </div>
 
       <div class="admin-subtabs">
@@ -571,6 +566,6 @@
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer"></div>
 
-  <script src="/static/app.js?v=20261225d"></script>
+  <script src="/static/app.js?v=20261225e"></script>
 </body>
 </html>
