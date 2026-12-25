@@ -8,10 +8,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="HostelBite" />
   <title>HostelBite — College Hostel Snack Delivery</title>
-  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261225e" />
-  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=20261225e" />
-  <link rel="manifest" href="/static/manifest.json?v=20261225e" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261225e" />
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261225f" />
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=20261225f" />
+  <link rel="manifest" href="/static/manifest.json?v=20261225f" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261225f" />
 </head>
 <body>
   <!-- Razor-sharp Full-HD Vector Launch Splash -->
@@ -266,6 +266,7 @@
                 <th>Orders</th>
                 <th>Delivered</th>
                 <th>Total Spend</th>
+                <th>Status / Action</th>
               </tr>
             </thead>
             <tbody id="adminCustomersTbody"></tbody>
@@ -372,7 +373,7 @@
           <input type="text" id="checkoutBlock" placeholder="Hostel Block (e.g. Block B)" />
           <input type="text" id="checkoutRoom" placeholder="Room No. (e.g. 304)" />
         </div>
-        <input type="text" id="checkoutPhone" placeholder="Mobile number for call" />
+        <input type="text" id="checkoutPhone" placeholder="Your registered mobile number" readonly title="Locked to your account mobile number to prevent fake orders" />
         <input type="text" id="checkoutNote" placeholder="Note (e.g. extra chutney, call at stairs)" />
       </div>
       <div class="payment-mode-box">
@@ -566,6 +567,6 @@
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer"></div>
 
-  <script src="/static/app.js?v=20261225e"></script>
+  <script src="/static/app.js?v=20261225f"></script>
 </body>
 </html>

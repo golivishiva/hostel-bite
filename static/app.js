@@ -1014,7 +1014,8 @@ async function loadAdminProducts() {
 
 async function loadAdminCustomers() {
   const rows = await api("/api/admin/customers");
-  document.getElementById("adminCustomersTbody").innerHTML = rows
+  const tbody = document.getElementById("adminCustomersTbody");
+  tbody.innerHTML = rows
     .map(
       (c) => `
     <tr>
@@ -1024,9 +1025,31 @@ async function loadAdminCustomers() {
       <td>${c.total_orders}</td>
       <td>${c.delivered_orders}</td>
       <td><strong>${rupees(c.lifetime_spend_paise)}</strong></td>
+      <td>
+        <span class="badge ${c.is_active ? "paid" : "rejected"}" style="margin-right:6px;">${c.is_active ? "Active" : "Blocked"}</span>
+        <button class="btn-outline" data-cust-toggle="${c.id}" data-active="${c.is_active}" style="padding:5px 9px;font-size:0.76rem;">
+          ${c.is_active ? "🚫 Block" : "✓ Unblock"}
+        </button>
+      </td>
     </tr>`
     )
     .join("");
+
+  tbody.querySelectorAll("[data-cust-toggle]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const curr = b.dataset.active === "true";
+      const label = curr ? "Block this customer from logging in or ordering?" : "Unblock this customer?";
+      if (!confirm(label)) return;
+      try {
+        await api(`/api/admin/customers/${b.dataset.custToggle}/status`, {
+          method: "PUT",
+          body: { is_active: !curr },
+        });
+        showToast(curr ? "Customer blocked." : "Customer unblocked.", "success");
+        loadAdminCustomers();
+      } catch (err) { showToast(err.message, "error"); }
+    })
+  );
 }
 
 async function loadAdminRiders(cacheOnly = false) {

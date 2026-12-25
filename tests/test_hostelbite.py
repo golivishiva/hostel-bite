@@ -434,3 +434,75 @@ def test_ist_utc_timestamps_cod_label_and_db_url_normalization(client: TestClien
     assert created_at.endswith("+00:00") or created_at.endswith("Z"), f"Missing TZ in {created_at}"
     client.delete(f"/api/admin/orders/{ord_res.json()['order']['order_code']}", headers=admin_hdr)
 
+
+def test_one_phone_one_role_anti_spoof_spam_and_block(client: TestClient):
+    admin_hdr = _login(client, "9876543210", "OwnerStrongPassword99")
+
+    # Admin's phone CANNOT be reused by a customer (even with +91 or leading 0!)
+    for variant in ("9876543210", "+919876543210", "09876543210"):
+        dup_cust = client.post(
+            "/api/auth/register",
+            json={"name": "Fake", "phone": variant, "password": "password123", "hostel_block": "A", "room_number": "1"},
+        )
+        assert dup_cust.status_code == 409, f"Allowed duplicate variant {variant}"
+
+    # Admin's phone CANNOT be reused as a delivery partner
+    dup_rider = client.post(
+        "/api/admin/delivery-partners",
+        json={"name": "Fake Rider", "phone": "+91 9876543210", "password": "password123"},
+        headers=admin_hdr,
+    )
+    assert dup_rider.status_code == 409
+
+    # Create a dedicated prankster student to test spoofing, spam limit & blocking
+    reg = client.post(
+        "/api/auth/register",
+        json={"name": "Spam Test", "phone": "6111111111", "password": "password123", "hostel_block": "C", "room_number": "99"},
+    )
+    assert reg.status_code == 201
+    spam_hdr = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+    spam_id = reg.json()["user"]["id"]
+    popcorn = next(p for p in client.get("/api/products").json() if "Butter Popcorn" in p["name"])
+
+    # Cannot spoof someone else's phone number on an order
+    spoof = client.post(
+        "/api/orders",
+        json={
+            "items": [{"product_id": popcorn["id"], "quantity": 1}],
+            "hostel_block": "C",
+            "room_number": "99",
+            "customer_phone": "9876543210",
+            "payment_mode": "cod",
+        },
+        headers=spam_hdr,
+    )
+    assert spoof.status_code == 400
+
+    # Max 3 active orders per customer
+    created_codes = []
+    for _ in range(3):
+        r = client.post(
+            "/api/orders",
+            json={"items": [{"product_id": popcorn["id"], "quantity": 1}], "hostel_block": "C", "room_number": "99", "payment_mode": "cod"},
+            headers=spam_hdr,
+        )
+        assert r.status_code == 201
+        created_codes.append(r.json()["order"]["order_code"])
+    fourth = client.post(
+        "/api/orders",
+        json={"items": [{"product_id": popcorn["id"], "quantity": 1}], "hostel_block": "C", "room_number": "99", "payment_mode": "cod"},
+        headers=spam_hdr,
+    )
+    assert fourth.status_code == 429
+
+    # Owner blocks prankster -> immediately barred from login & API
+    blk = client.put(f"/api/admin/customers/{spam_id}/status", json={"is_active": False}, headers=admin_hdr)
+    assert blk.status_code == 200
+    assert blk.json()["is_active"] is False
+    assert client.get("/api/orders/mine", headers=spam_hdr).status_code == 401
+    assert client.post("/api/auth/login", json={"phone": "6111111111", "password": "password123"}).status_code == 403
+
+    # Clean up test orders
+    for code in created_codes:
+        client.delete(f"/api/admin/orders/{code}", headers=admin_hdr)
+

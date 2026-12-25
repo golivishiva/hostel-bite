@@ -79,9 +79,12 @@ def to_utc_iso(dt: datetime | None) -> str | None:
 
 def clean_phone(phone: str) -> str:
     digits = re.sub(r"\D", "", phone or "")
+    # Strip country code (+91 / 91) or leading trunk 0 so duplicates can never slip through
     if len(digits) == 12 and digits.startswith("91"):
         digits = digits[2:]
-    if len(digits) < 10 or len(digits) > 12:
+    elif len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    if len(digits) != 10:
         raise HTTPException(status_code=400, detail="Please enter a valid 10-digit mobile number.")
     return digits
 
@@ -434,6 +437,29 @@ def create_order(
                 "idempotent_replay": True,
             }
 
+    # Anti-spam: limit active open orders per customer to stop fake COD floods
+    active_user_orders = (
+        db.query(func.count(Order.id))
+        .filter(
+            Order.customer_id == user.id,
+            Order.status.in_(["awaiting_payment", "new", "accepted", "preparing", "out_for_delivery"]),
+        )
+        .scalar()
+        or 0
+    )
+    if active_user_orders >= 3 and user.role == "customer":
+        raise HTTPException(
+            status_code=429,
+            detail="You already have 3 active orders. Please wait for delivery before placing another.",
+        )
+
+    # Anti-spoofing: lock order phone to the logged-in account's unique mobile number
+    if payload.customer_phone and clean_phone(payload.customer_phone) != user.phone:
+        raise HTTPException(
+            status_code=400,
+            detail="Orders can only use your own registered mobile number.",
+        )
+
     # Merge duplicate product ids in request
     qty_by_id: dict[int, int] = {}
     for entry in payload.items:
@@ -481,7 +507,7 @@ def create_order(
         total = subtotal + delivery_fee
         order_code = _generate_order_code(db)
         initial_status = "awaiting_payment" if payload.payment_mode == "online" else "new"
-        phone = clean_phone(payload.customer_phone) if payload.customer_phone else user.phone
+        phone = user.phone  # Always strictly bound to the authenticated account phone
 
         # Save latest address on user profile for convenience
         user.hostel_block = payload.hostel_block.strip()
@@ -1178,6 +1204,23 @@ def admin_customers(_admin: User = Depends(require_admin), db: Session = Depends
             }
         )
     return sorted(rows, key=lambda r: r["lifetime_spend_paise"], reverse=True)
+
+
+@app.put("/api/admin/customers/{customer_id}/status")
+def admin_toggle_customer_status(
+    customer_id: int,
+    payload: dict,
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    customer = db.get(User, customer_id)
+    if not customer or customer.role != "customer":
+        raise HTTPException(status_code=404, detail="Customer not found.")
+    is_active = bool(payload.get("is_active", True))
+    customer.is_active = is_active
+    db.commit()
+    db.refresh(customer)
+    return serialize_user(customer)
 
 
 @app.get("/api/admin/delivery-partners")
