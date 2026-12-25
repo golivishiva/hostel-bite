@@ -8,12 +8,47 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="HostelBite" />
   <title>HostelBite — College Hostel Snack Delivery</title>
-  <link rel="icon" type="image/png" href="/static/favicon.png" />
-  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
-  <link rel="manifest" href="/static/manifest.json" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261225b" />
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=20261225c" />
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=20261225c" />
+  <link rel="manifest" href="/static/manifest.json?v=20261225c" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261225c" />
 </head>
 <body>
+  <!-- Razor-sharp Full-HD Vector Launch Splash -->
+  <div id="appSplash" class="app-splash" aria-hidden="true">
+    <div class="splash-inner">
+      <svg class="splash-svg" viewBox="0 0 220 220" width="128" height="128" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="hbGrad" x1="0" y1="0" x2="220" y2="220" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#ff7a00" />
+            <stop offset="100%" stop-color="#ff3d00" />
+          </linearGradient>
+        </defs>
+        <rect x="6" y="6" width="208" height="208" rx="48" fill="url(#hbGrad)" />
+        <circle cx="152" cy="56" r="46" fill="#ffe282" fill-opacity="0.22" />
+        <g fill="#ffffff">
+          <circle cx="80" cy="78" r="21" />
+          <circle cx="110" cy="64" r="23" />
+          <circle cx="140" cy="78" r="21" />
+          <circle cx="96" cy="92" r="20" />
+          <circle cx="124" cy="92" r="20" />
+          <polygon points="62,96 158,96 142,172 78,172" />
+        </g>
+        <g fill="#ffcf40">
+          <circle cx="96" cy="70" r="5.5" />
+          <circle cx="126" cy="74" r="5.5" />
+          <circle cx="110" cy="84" r="5" />
+        </g>
+        <g fill="#ff5200">
+          <polygon points="88,100 98,100 95,168 87,168" />
+          <polygon points="122,100 132,100 133,168 125,168" />
+        </g>
+      </svg>
+      <div class="splash-wordmark">Hostel<span>Bite</span></div>
+      <div class="splash-tagline">Hot snacks delivered to your room</div>
+      <div class="splash-loader"><span></span></div>
+    </div>
+  </div>
   <!-- Top Navigation -->
   <header class="topbar">
     <div class="topbar-inner">
@@ -531,6 +566,6 @@
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer"></div>
 
-  <script src="/static/app.js?v=20261225b"></script>
+  <script src="/static/app.js?v=20261225c"></script>
 </body>
 </html>

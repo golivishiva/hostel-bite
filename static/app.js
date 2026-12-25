@@ -125,21 +125,27 @@ function getCartItemsDetailed() {
 async function init() {
   applyTheme(localStorage.getItem("hb_dark") === "1");
   bindEvents();
-  await loadStoreStatus();
-  await loadCategories();
-  await loadProducts();
-  if (state.token) {
-    try {
-      const data = await api("/api/auth/me");
-      state.user = data.user;
-    } catch {
-      state.token = null;
-      localStorage.removeItem("hb_token");
+  try {
+    await Promise.all([loadStoreStatus(), loadCategories(), loadProducts()]);
+    if (state.token) {
+      try {
+        const data = await api("/api/auth/me");
+        state.user = data.user;
+      } catch {
+        state.token = null;
+        localStorage.removeItem("hb_token");
+      }
+    }
+    renderAuthUI();
+    updateCartUI();
+    startPolling();
+  } finally {
+    const splash = document.getElementById("appSplash");
+    if (splash) {
+      setTimeout(() => splash.classList.add("hide"), 320);
+      setTimeout(() => splash.remove(), 780);
     }
   }
-  renderAuthUI();
-  updateCartUI();
-  startPolling();
 }
 
 function startPolling() {

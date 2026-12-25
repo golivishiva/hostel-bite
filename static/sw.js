@@ -1,11 +1,13 @@
-const CACHE_NAME = "hostelbite-v2";
+const CACHE_NAME = "hostelbite-v3";
 const SHELL_ASSETS = [
   "/",
-  "/static/styles.css?v=20261225b",
-  "/static/app.js?v=20261225b",
-  "/static/manifest.json",
+  "/static/styles.css?v=20261225c",
+  "/static/app.js?v=20261225c",
+  "/static/manifest.json?v=20261225c",
   "/static/icon-192.png",
   "/static/icon-512.png",
+  "/static/icon-maskable-512.png",
+  "/static/icon-1024.png",
   "/static/favicon.png",
 ];
 
