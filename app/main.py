@@ -15,7 +15,7 @@ from sqlalchemy import func, inspect, or_, select, text
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import settings
-from app.database import Base, SessionLocal, engine, get_db
+from app.database import Base, SessionLocal, engine, get_db, is_sqlite
 from app.models import (
     Category,
     Order,
@@ -66,6 +66,17 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def to_utc_iso(dt: datetime | None) -> str | None:
+    """Always emit explicit UTC ISO-8601 string with +00:00 so browsers convert accurately to IST."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    else:
+        dt = dt.astimezone(timezone.utc)
+    return dt.isoformat()
+
+
 def clean_phone(phone: str) -> str:
     digits = re.sub(r"\D", "", phone or "")
     if len(digits) == 12 and digits.startswith("91"):
@@ -99,7 +110,7 @@ def serialize_user(u: User) -> dict:
         "hostel_block": u.hostel_block or "",
         "room_number": u.room_number or "",
         "is_active": u.is_active,
-        "created_at": u.created_at.isoformat() if u.created_at else None,
+        "created_at": to_utc_iso(u.created_at),
     }
 
 
@@ -194,13 +205,13 @@ def serialize_order(o: Order, include_otp: bool = True, include_logs: bool = Fal
                 "gateway_payment_id": o.payment.gateway_payment_id,
                 "method": o.payment.method,
                 "status": o.payment.status,
-                "verified_at": o.payment.verified_at.isoformat() if o.payment.verified_at else None,
+                "verified_at": to_utc_iso(o.payment.verified_at),
             }
             if o.payment
             else None
         ),
-        "created_at": o.created_at.isoformat() if o.created_at else None,
-        "updated_at": o.updated_at.isoformat() if o.updated_at else None,
+        "created_at": to_utc_iso(o.created_at),
+        "updated_at": to_utc_iso(o.updated_at),
     }
     if include_otp:
         data["delivery_otp"] = o.delivery_otp
@@ -211,7 +222,7 @@ def serialize_order(o: Order, include_otp: bool = True, include_logs: bool = Fal
                 "new_status": lg.new_status,
                 "changed_by_name": lg.changed_by_name,
                 "note": lg.note or "",
-                "created_at": lg.created_at.isoformat() if lg.created_at else None,
+                "created_at": to_utc_iso(lg.created_at),
             }
             for lg in o.logs
         ]
@@ -273,8 +284,18 @@ app = FastAPI(title="HostelBite API", version="1.0.0", lifespan=lifespan)
 
 
 @app.get("/api/health")
-def health():
-    return {"status": "ok", "service": settings.app_name}
+def health(db: Session = Depends(get_db)):
+    db_ok = True
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:
+        db_ok = False
+    return {
+        "status": "ok" if db_ok else "degraded",
+        "service": settings.app_name,
+        "database_type": "sqlite" if is_sqlite else "postgresql",
+        "persistent_db": not is_sqlite,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -883,6 +904,10 @@ def admin_dashboard(_admin: User = Depends(require_admin), db: Session = Depends
             for p in low_stock
         ],
         "store": serialize_settings(get_store_settings(db)),
+        "database": {
+            "type": "sqlite" if is_sqlite else "postgresql",
+            "persistent": not is_sqlite,
+        },
     }
 
 

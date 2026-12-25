@@ -4,10 +4,20 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from app.config import settings
 
 is_sqlite = settings.database_url.startswith("sqlite")
+is_postgres = settings.database_url.startswith("postgresql")
 
 engine_kwargs = {"pool_pre_ping": True}
 if is_sqlite:
     engine_kwargs["connect_args"] = {"check_same_thread": False, "timeout": 15}
+elif is_postgres:
+    # Recycle pooled connections cleanly so Neon serverless scale-to-zero never leaves stale sockets
+    engine_kwargs["pool_recycle"] = 300
+    engine_kwargs["pool_size"] = 5
+    engine_kwargs["max_overflow"] = 10
+
+print(
+    f"[HostelBite DB] Connected mode: {'SQLite (local/ephemeral)' if is_sqlite else 'PostgreSQL (PERSISTENT)'}"
+)
 
 engine = create_engine(settings.database_url, **engine_kwargs)
 

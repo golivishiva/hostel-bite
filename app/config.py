@@ -2,10 +2,29 @@ import os
 from dataclasses import dataclass
 
 
+def _load_database_url() -> str:
+    raw = (
+        os.getenv("DATABASE_URL")
+        or os.getenv("NEON_DATABASE_URL")
+        or os.getenv("POSTGRES_URL")
+        or ""
+    ).strip()
+    # Handle accidental surrounding quotes or `psql '...'` copy-paste from Neon dashboard
+    if raw.startswith("psql "):
+        raw = raw[5:].strip()
+    raw = raw.strip("'\"")
+    if not raw:
+        return "sqlite:///./hostelbite.db"
+    # SQLAlchemy 2.0 requires postgresql:// instead of legacy postgres://
+    if raw.startswith("postgres://"):
+        raw = "postgresql://" + raw[len("postgres://"):]
+    return raw
+
+
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "HostelBite"
-    database_url: str = os.getenv("DATABASE_URL", "sqlite:///./hostelbite.db")
+    database_url: str = _load_database_url()
     jwt_secret: str = os.getenv("JWT_SECRET", "hostelbite-dev-secret-change-in-prod-2026")
     jwt_algorithm: str = "HS256"
     jwt_expire_hours: int = int(os.getenv("JWT_EXPIRE_HOURS", "720"))  # 30 days persistent login

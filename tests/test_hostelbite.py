@@ -395,3 +395,42 @@ def test_no_demo_buttons_and_admin_full_crud(client: TestClient):
     assert client.get("/api/admin/orders", headers=new_admin_hdr).json() == []
     assert len(client.get("/api/products").json()) >= 20
 
+
+def test_ist_utc_timestamps_cod_label_and_db_url_normalization(client: TestClient):
+    from app.config import _load_database_url
+
+    # Health exposes persistence status
+    health = client.get("/api/health").json()
+    assert health["status"] == "ok"
+    assert "database_type" in health
+    assert "persistent_db" in health
+
+    # Database URL normalizer handles Neon psql paste & postgres:// legacy scheme
+    old_env = os.environ.get("DATABASE_URL")
+    try:
+        os.environ["DATABASE_URL"] = "psql 'postgres://user:pass@ep-cool.neon.tech/neondb?sslmode=require'"
+        assert _load_database_url() == "postgresql://user:pass@ep-cool.neon.tech/neondb?sslmode=require"
+    finally:
+        if old_env is not None:
+            os.environ["DATABASE_URL"] = old_env
+
+    # Ensure UI never mislabels COD as PREPAID
+    js = client.get("/static/app.js").text
+    assert "PREPAID ✓" not in js
+    assert "COD • PAID (CASH)" in js
+    assert "Asia/Kolkata" in js
+
+    # Ensure created_at always includes explicit UTC offset (+00:00)
+    admin_hdr = _login(client, "9876543210", "OwnerStrongPassword99")
+    student_hdr = _ensure_student(client, "7777777777", "student123")
+    popcorn = next(p for p in client.get("/api/products").json() if "Butter Popcorn" in p["name"])
+    ord_res = client.post(
+        "/api/orders",
+        json={"items": [{"product_id": popcorn["id"], "quantity": 1}], "hostel_block": "A", "room_number": "1", "payment_mode": "cod"},
+        headers=student_hdr,
+    )
+    assert ord_res.status_code == 201
+    created_at = ord_res.json()["order"]["created_at"]
+    assert created_at.endswith("+00:00") or created_at.endswith("Z"), f"Missing TZ in {created_at}"
+    client.delete(f"/api/admin/orders/{ord_res.json()['order']['order_code']}", headers=admin_hdr)
+

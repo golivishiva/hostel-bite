@@ -28,8 +28,44 @@ const esc = (s) =>
 
 function fmtTime(iso) {
   if (!iso) return "";
-  const d = new Date(iso);
-  return d.toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  // Ensure timestamps without explicit timezone offset are parsed as UTC before converting to IST
+  let normalized = String(iso).trim();
+  if (!/[zZ]|[+-]\d{2}:\d{2}$/.test(normalized)) {
+    normalized += "Z";
+  }
+  const d = new Date(normalized);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  return d.toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  }) + " IST";
+}
+
+function getPaymentBadge(o, forRider = false) {
+  const isCod = o.payment_mode === "cod";
+  const st = o.payment_status || "pending";
+  if (isCod) {
+    if (st === "paid" || o.cod_collected) {
+      return { cls: "paid", text: "COD • PAID (CASH)" };
+    }
+    if (o.status === "cancelled" || o.status === "rejected") {
+      return { cls: "cancelled", text: "COD • CANCELLED" };
+    }
+    if (forRider) {
+      return { cls: "rejected", text: `COLLECT ${rupees(o.total_paise)} (COD)` };
+    }
+    return { cls: "cod", text: "COD • PAY ON DELIVERY" };
+  }
+  // Online / UPI payment
+  if (st === "paid") return { cls: "paid", text: forRider ? "UPI • PAID ✓" : "UPI • PAID" };
+  if (st === "verification_pending") return { cls: "verification_pending", text: "UPI • VERIFY UTR" };
+  if (st === "refunded") return { cls: "refunded", text: "UPI • REFUNDED" };
+  if (st === "failed") return { cls: "failed", text: "UPI • FAILED" };
+  return { cls: "pending", text: "UPI • PENDING" };
 }
 
 function showToast(msg, type = "info") {
@@ -632,7 +668,7 @@ async function loadMyOrders(silent = false) {
           </div>
           <div class="order-badges">
             <span class="badge ${o.status}">${esc(o.status.replace(/_/g, " "))}</span>
-            <span class="badge ${o.payment_status}">${esc(o.payment_mode.toUpperCase())} • ${esc(o.payment_status)}</span>
+            <span class="badge ${getPaymentBadge(o).cls}">${esc(getPaymentBadge(o).text)}</span>
           </div>
         </div>
         ${buildStepper(o.status)}
@@ -736,6 +772,19 @@ function loadAdminTab(tab) {
 
 async function loadAdminDashboard(kpisOnly = false) {
   const dash = await api("/api/admin/dashboard");
+  const dbBadge = document.getElementById("dbStatusBadge");
+  const dbWarn = document.getElementById("dbWarningBanner");
+  if (dash.database && dbBadge && dbWarn) {
+    if (dash.database.persistent) {
+      dbBadge.className = "badge paid";
+      dbBadge.textContent = "🟢 PostgreSQL Saved";
+      dbWarn.classList.add("hidden");
+    } else {
+      dbBadge.className = "badge rejected";
+      dbBadge.textContent = "⚠️ Temp SQLite DB";
+      dbWarn.classList.remove("hidden");
+    }
+  }
   const c = dash.counts;
   const kpiHtml = `
     <div class="kpi-card green"><small>Verified Revenue</small><strong>${rupees(dash.revenue_paise)}</strong></div>
@@ -806,7 +855,7 @@ async function loadAdminOrders(silent = false) {
           </div>
           <div class="order-badges">
             <span class="badge ${o.status}">${esc(o.status.replace(/_/g, " "))}</span>
-            <span class="badge ${o.payment_status}">${esc(o.payment_mode.toUpperCase())} • ${esc(o.payment_status)}</span>
+            <span class="badge ${getPaymentBadge(o).cls}">${esc(getPaymentBadge(o).text)}</span>
             <span class="badge cod">OTP: ${esc(o.delivery_otp)}</span>
           </div>
         </div>
@@ -1110,9 +1159,7 @@ async function loadDeliveryOrders(silent = false) {
           </div>
           <div class="order-badges">
             <span class="badge ${o.status}">${esc(o.status.replace(/_/g, " "))}</span>
-            <span class="badge ${o.payment_mode === "cod" && o.payment_status !== "paid" ? "rejected" : "paid"}">
-              ${o.payment_mode === "cod" && o.payment_status !== "paid" ? `COLLECT ${rupees(o.total_paise)}` : "PREPAID ✓"}
-            </span>
+            <span class="badge ${getPaymentBadge(o, true).cls}">${esc(getPaymentBadge(o, true).text)}</span>
           </div>
         </div>
         <div class="order-items-mini">
