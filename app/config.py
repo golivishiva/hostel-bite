@@ -20,6 +20,13 @@ def _load_database_url() -> str:
     # SQLAlchemy 2.0 requires postgresql:// instead of legacy postgres://
     if raw.startswith("postgres://"):
         raw = "postgresql://" + raw[len("postgres://"):]
+    # Explicitly select whichever PostgreSQL driver is installed (works on Python 3.12/3.13/3.14)
+    if raw.startswith("postgresql://"):
+        try:
+            import psycopg  # noqa: F401
+            raw = "postgresql+psycopg://" + raw[len("postgresql://"):]
+        except ImportError:
+            raw = "postgresql+psycopg2://" + raw[len("postgresql://"):]
     return raw
 
 

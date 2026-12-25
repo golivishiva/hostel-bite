@@ -409,7 +409,9 @@ def test_ist_utc_timestamps_cod_label_and_db_url_normalization(client: TestClien
     old_env = os.environ.get("DATABASE_URL")
     try:
         os.environ["DATABASE_URL"] = "psql 'postgres://user:pass@ep-cool.neon.tech/neondb?sslmode=require'"
-        assert _load_database_url() == "postgresql://user:pass@ep-cool.neon.tech/neondb?sslmode=require"
+        norm = _load_database_url()
+        assert norm.startswith(("postgresql+psycopg://", "postgresql+psycopg2://"))
+        assert norm.endswith("user:pass@ep-cool.neon.tech/neondb?sslmode=require")
     finally:
         if old_env is not None:
             os.environ["DATABASE_URL"] = old_env
