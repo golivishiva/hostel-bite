@@ -1,10 +1,32 @@
 {
+  "id": "/",
   "name": "HostelBite — Hostel Snack Delivery",
   "short_name": "HostelBite",
-  "description": "Hot snacks, popcorn, pizzas & late-night munchies delivered to your college hostel room.",
+  "description": "Hot snacks, DMart popcorn, samosas, Maggi, pizzas & chilled drinks delivered straight to your hostel room.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
+  "orientation": "portrait",
+  "background_color": "#13161f",
   "theme_color": "#ff5200",
-  "icons": []
+  "icons": [
+    {
+      "src": "/static/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
 }

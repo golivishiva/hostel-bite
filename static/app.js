@@ -1168,6 +1168,14 @@ function bindEvents() {
     showToast("Cart cleared");
   });
 
+  const copyAppBtn = document.getElementById("copyAppLinkBtn");
+  if (copyAppBtn) {
+    copyAppBtn.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(window.location.origin); showToast("App link copied!", "success"); }
+      catch { showToast(window.location.origin, "info"); }
+    });
+  }
+
   document.getElementById("authBtn").addEventListener("click", () => openModal("authModal"));
   document.getElementById("logoutBtn").addEventListener("click", () => {
     state.token = null;
@@ -1496,6 +1504,29 @@ function bindEvents() {
       showToast(`Order ${state.otpTargetCode} delivered & verified!`, "success");
       loadDeliveryOrders();
     } catch (err) { showToast(err.message, "error"); }
+  });
+}
+
+let deferredInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const btn = document.getElementById("installAppBtn");
+  if (btn) {
+    btn.classList.remove("hidden");
+    btn.onclick = async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      btn.classList.add("hidden");
+    };
+  }
+});
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
   });
 }
 

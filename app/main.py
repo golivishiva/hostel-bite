@@ -1394,6 +1394,31 @@ if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
+@app.get("/sw.js")
+def serve_sw():
+    return FileResponse(STATIC_DIR / "sw.js", media_type="application/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/app-qr")
+def app_download_qr(request: Request):
+    # Generate a crisp printable QR code pointing directly to this live app URL
+    forwarded_proto = request.headers.get("x-forwarded-proto")
+    scheme = forwarded_proto or request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    app_url = f"{scheme}://{host}/"
+    qr = qrcode.QRCode(version=None, box_size=10, border=3)
+    qr.add_data(app_url)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="#13161f", back_color="#ffffff")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return Response(
+        content=buf.getvalue(),
+        media_type="image/png",
+        headers={"Content-Disposition": 'inline; filename="HostelBite-App-QR.png"', "Cache-Control": "no-store"},
+    )
+
+
 @app.get("/")
 def serve_index():
     return FileResponse(STATIC_DIR / "index.html")

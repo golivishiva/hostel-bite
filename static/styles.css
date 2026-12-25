@@ -112,6 +112,13 @@ body {
   font-size: 21px;
   box-shadow: 0 8px 20px rgba(255, 82, 0, 0.34);
 }
+.brand-logo-img {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  box-shadow: 0 8px 20px rgba(255, 82, 0, 0.32);
+  object-fit: cover;
+}
 .brand-text strong { display: block; font-size: 1.15rem; font-weight: 800; letter-spacing: -0.03em; }
 .brand-text small { display: block; font-size: 0.74rem; color: var(--muted); font-weight: 500; }
 

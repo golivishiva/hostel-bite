@@ -4,16 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#ff5200" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="HostelBite" />
   <title>HostelBite — College Hostel Snack Delivery</title>
+  <link rel="icon" type="image/png" href="/static/favicon.png" />
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
   <link rel="manifest" href="/static/manifest.json" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261225" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261225b" />
 </head>
 <body>
   <!-- Top Navigation -->
   <header class="topbar">
     <div class="topbar-inner">
       <button class="brand" id="brandHomeBtn" type="button">
-        <span class="brand-logo">🍿</span>
+        <img src="/static/icon-192.png" alt="HostelBite Logo" class="brand-logo-img" />
         <span class="brand-text">
           <strong>HostelBite</strong>
           <small id="topStoreSubtitle">Hostel Express • 18 mins</small>
@@ -28,6 +33,7 @@
       </nav>
 
       <div class="topbar-actions">
+        <button class="btn-outline hidden" id="installAppBtn" type="button" style="padding:7px 11px;font-size:0.8rem;">📲 Install</button>
         <button class="theme-btn" id="themeToggleBtn" type="button" title="Toggle Dark / Light Mode">🌙</button>
         <button class="cart-trigger" id="cartOpenBtn" type="button">
           <span>🛒</span>
@@ -243,6 +249,18 @@
 
       <!-- Admin Tab: Settings -->
       <div id="admintab-settings" class="admintab">
+        <div class="panel-card" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;gap:18px;justify-content:space-between;">
+          <div style="max-width:440px;">
+            <h3 style="margin:0 0 6px;">📲 Print Hostel Poster QR Code</h3>
+            <p class="muted" style="margin:0 0 12px;">Students scan this QR code → your <strong>HostelBite</strong> app opens with the orange popcorn logo → tap <strong>Install App</strong> to save it on their phone (free, no Play Store needed!).</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a class="btn-primary" href="/api/app-qr" download="HostelBite-App-QR.png" style="text-decoration:none;">⬇️ Download QR PNG</a>
+              <button class="btn-outline" id="copyAppLinkBtn" type="button">🔗 Copy App Link</button>
+            </div>
+          </div>
+          <img src="/api/app-qr" alt="HostelBite App QR Code" class="upi-qr-img" style="width:150px;height:150px;" />
+        </div>
+
         <form id="adminAccountForm" class="panel-card form-grid" style="margin-bottom:16px;">
           <h3 class="form-span">🔐 Owner Admin Login & Security</h3>
           <p class="muted form-span" style="margin:-8px 0 2px;">Update your permanent owner phone number, name, or password. Changes save directly to the database and work from any device.</p>
@@ -513,6 +531,6 @@
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer"></div>
 
-  <script src="/static/app.js?v=20261225"></script>
+  <script src="/static/app.js?v=20261225b"></script>
 </body>
 </html>
